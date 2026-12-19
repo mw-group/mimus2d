@@ -1,0 +1,1201 @@
+{
+  "name": "Morphe H09 · 正面全身 v04",
+  "composite": "morphe_full.png",
+  "canvas": {
+    "width": 2048,
+    "height": 2048,
+    "origin": [
+      1024,
+      1918
+    ],
+    "ppu": 1
+  },
+  "coordinates": "图层为同原点整幅 PNG。矩形 [x,y,w,h] 与参考轴点 pivot 采用画布左上角原点，单位为像素，y 向下。L/R 按画面。",
+  "order": "back-to-front",
+  "files": [
+    "hair_long_L_outer.png",
+    "hair_long_L_inner.png",
+    "hair_long_R_outer.png",
+    "hair_long_R_inner.png",
+    "hair_back.png",
+    "ankle_L.png",
+    "foot_L.png",
+    "shin_L.png",
+    "thigh_L.png",
+    "ankle_R.png",
+    "foot_R.png",
+    "shin_R.png",
+    "thigh_R.png",
+    "hips.png",
+    "hand_L.png",
+    "upper_arm_L.png",
+    "forearm_L.png",
+    "sleeve_L.png",
+    "hand_R.png",
+    "upper_arm_R.png",
+    "forearm_R.png",
+    "sleeve_R.png",
+    "bracelet.png",
+    "body.png",
+    "waist.png",
+    "headphone_band.png",
+    "neck.png",
+    "collar.png",
+    "headphone_L.png",
+    "headphone_R.png",
+    "ear_L.png",
+    "ear_R.png",
+    "face.png",
+    "blush.png",
+    "eye_white_L.png",
+    "eye_white_R.png",
+    "eye_iris_L.png",
+    "eye_iris_R.png",
+    "eye_highlight_L.png",
+    "eye_highlight_R.png",
+    "eyelid_upper_L.png",
+    "eyelid_upper_R.png",
+    "eyelid_lower_L.png",
+    "eyelid_lower_R.png",
+    "eye_closed_L.png",
+    "eye_closed_R.png",
+    "brow_L.png",
+    "brow_R.png",
+    "nose.png",
+    "mouth_closed.png",
+    "mouth_half.png",
+    "mouth_open.png",
+    "shadow_hair_on_face.png",
+    "hair_side_L.png",
+    "hair_side_R.png",
+    "fringe_L.png",
+    "fringe_R.png",
+    "fringe_C.png",
+    "hair_curl.png",
+    "hairpin_star.png"
+  ],
+  "default": [
+    "hair_long_L_outer.png",
+    "hair_long_L_inner.png",
+    "hair_long_R_outer.png",
+    "hair_long_R_inner.png",
+    "hair_back.png",
+    "ankle_L.png",
+    "foot_L.png",
+    "shin_L.png",
+    "thigh_L.png",
+    "ankle_R.png",
+    "foot_R.png",
+    "shin_R.png",
+    "thigh_R.png",
+    "hips.png",
+    "hand_L.png",
+    "upper_arm_L.png",
+    "forearm_L.png",
+    "sleeve_L.png",
+    "hand_R.png",
+    "upper_arm_R.png",
+    "forearm_R.png",
+    "sleeve_R.png",
+    "bracelet.png",
+    "body.png",
+    "waist.png",
+    "headphone_band.png",
+    "neck.png",
+    "collar.png",
+    "headphone_L.png",
+    "headphone_R.png",
+    "ear_L.png",
+    "ear_R.png",
+    "face.png",
+    "eye_white_L.png",
+    "eye_white_R.png",
+    "eye_iris_L.png",
+    "eye_iris_R.png",
+    "eye_highlight_L.png",
+    "eye_highlight_R.png",
+    "eyelid_upper_L.png",
+    "eyelid_upper_R.png",
+    "eyelid_lower_L.png",
+    "eyelid_lower_R.png",
+    "brow_L.png",
+    "brow_R.png",
+    "nose.png",
+    "mouth_closed.png",
+    "shadow_hair_on_face.png",
+    "hair_side_L.png",
+    "hair_side_R.png",
+    "fringe_L.png",
+    "fringe_R.png",
+    "fringe_C.png",
+    "hair_curl.png",
+    "hairpin_star.png"
+  ],
+  "layers": [
+    {
+      "id": "hair_long_L_outer",
+      "name": "长发外束 L",
+      "file": "hair_long_L_outer.png",
+      "order": 0,
+      "defaultVisible": true,
+      "rect": [
+        810,
+        337,
+        159,
+        306
+      ],
+      "pivot": [
+        905,
+        457
+      ],
+      "reconstructed": "根据原图侧边波形补画整束，从发根至完整发梢。"
+    },
+    {
+      "id": "hair_long_L_inner",
+      "name": "长发内束 L",
+      "file": "hair_long_L_inner.png",
+      "order": 1,
+      "defaultVisible": true,
+      "rect": [
+        777,
+        325,
+        194,
+        470
+      ],
+      "pivot": [
+        930,
+        456
+      ],
+      "reconstructed": "根据原图侧边波形补画整束，从发根至完整发梢。"
+    },
+    {
+      "id": "hair_long_R_outer",
+      "name": "长发外束 R",
+      "file": "hair_long_R_outer.png",
+      "order": 2,
+      "defaultVisible": true,
+      "rect": [
+        1078,
+        337,
+        160,
+        306
+      ],
+      "pivot": [
+        1143,
+        457
+      ],
+      "reconstructed": "根据原图侧边波形补画整束，从发根至完整发梢。"
+    },
+    {
+      "id": "hair_long_R_inner",
+      "name": "长发内束 R",
+      "file": "hair_long_R_inner.png",
+      "order": 3,
+      "defaultVisible": true,
+      "rect": [
+        1076,
+        325,
+        195,
+        470
+      ],
+      "pivot": [
+        1118,
+        456
+      ],
+      "reconstructed": "根据原图侧边波形补画整束，从发根至完整发梢。"
+    },
+    {
+      "id": "hair_back",
+      "name": "整片后发",
+      "file": "hair_back.png",
+      "order": 4,
+      "defaultVisible": true,
+      "rect": [
+        878,
+        249,
+        292,
+        530
+      ],
+      "pivot": [
+        1020,
+        348
+      ],
+      "reconstructed": "连续后发，重绘发旋到发梢。"
+    },
+    {
+      "id": "ankle_L",
+      "name": "袜筒 L",
+      "file": "ankle_L.png",
+      "order": 5,
+      "defaultVisible": true,
+      "rect": [
+        870,
+        1713,
+        74,
+        116
+      ],
+      "pivot": [
+        906,
+        1736
+      ],
+      "reconstructed": "补入裤脚内"
+    },
+    {
+      "id": "foot_L",
+      "name": "猫头拖鞋 L",
+      "file": "foot_L.png",
+      "order": 6,
+      "defaultVisible": true,
+      "rect": [
+        823,
+        1796,
+        146,
+        123
+      ],
+      "pivot": [
+        906,
+        1805
+      ]
+    },
+    {
+      "id": "shin_L",
+      "name": "小腿与裤脚 L",
+      "file": "shin_L.png",
+      "order": 7,
+      "defaultVisible": true,
+      "rect": [
+        832,
+        1287,
+        168,
+        465
+      ],
+      "pivot": [
+        931,
+        1374
+      ],
+      "reconstructed": "按母图裤褶向上延伸42像素，放在大腿后方"
+    },
+    {
+      "id": "thigh_L",
+      "name": "大腿与侧袋 L",
+      "file": "thigh_L.png",
+      "order": 8,
+      "defaultVisible": true,
+      "rect": [
+        850,
+        945,
+        174,
+        523
+      ],
+      "pivot": [
+        944,
+        1029
+      ],
+      "reconstructed": "重做下端圆头，增大膝周及下缘，补齐裤褶"
+    },
+    {
+      "id": "ankle_R",
+      "name": "袜筒 R",
+      "file": "ankle_R.png",
+      "order": 9,
+      "defaultVisible": true,
+      "rect": [
+        1101,
+        1713,
+        76,
+        116
+      ],
+      "pivot": [
+        1138,
+        1736
+      ],
+      "reconstructed": "补入裤脚内"
+    },
+    {
+      "id": "foot_R",
+      "name": "猫头拖鞋 R",
+      "file": "foot_R.png",
+      "order": 10,
+      "defaultVisible": true,
+      "rect": [
+        1078,
+        1796,
+        147,
+        124
+      ],
+      "pivot": [
+        1138,
+        1805
+      ]
+    },
+    {
+      "id": "shin_R",
+      "name": "小腿与裤脚 R",
+      "file": "shin_R.png",
+      "order": 11,
+      "defaultVisible": true,
+      "rect": [
+        1044,
+        1300,
+        165,
+        451
+      ],
+      "pivot": [
+        1114,
+        1374
+      ],
+      "reconstructed": "按母图裤褶向上延伸42像素，放在大腿后方"
+    },
+    {
+      "id": "thigh_R",
+      "name": "大腿与侧袋 R",
+      "file": "thigh_R.png",
+      "order": 12,
+      "defaultVisible": true,
+      "rect": [
+        1023,
+        945,
+        176,
+        523
+      ],
+      "pivot": [
+        1103,
+        1029
+      ],
+      "reconstructed": "重做下端圆头，增大膝周及下缘，补齐裤褶"
+    },
+    {
+      "id": "hips",
+      "name": "胯部",
+      "file": "hips.png",
+      "order": 13,
+      "defaultVisible": true,
+      "rect": [
+        866,
+        872,
+        315,
+        192
+      ],
+      "pivot": [
+        1024,
+        1007
+      ],
+      "reconstructed": "补腰带下方"
+    },
+    {
+      "id": "hand_L",
+      "name": "手 L",
+      "file": "hand_L.png",
+      "order": 14,
+      "defaultVisible": true,
+      "rect": [
+        778,
+        1031,
+        63,
+        159
+      ],
+      "pivot": [
+        816,
+        1053
+      ],
+      "reconstructed": "补掌根"
+    },
+    {
+      "id": "upper_arm_L",
+      "name": "飞行袖 L",
+      "file": "upper_arm_L.png",
+      "order": 15,
+      "defaultVisible": true,
+      "rect": [
+        825,
+        545,
+        136,
+        324
+      ],
+      "pivot": [
+        885,
+        610
+      ],
+      "reconstructed": "补画肩部和腋下布料，延长肘部，内外侧收拢至袖口。"
+    },
+    {
+      "id": "forearm_L",
+      "name": "前臂 L",
+      "file": "forearm_L.png",
+      "order": 16,
+      "defaultVisible": true,
+      "rect": [
+        793,
+        848,
+        85,
+        222
+      ],
+      "pivot": [
+        861,
+        822
+      ],
+      "reconstructed": "补袖内与腕关节"
+    },
+    {
+      "id": "sleeve_L",
+      "name": "卷袖和袖口 L",
+      "file": "sleeve_L.png",
+      "order": 17,
+      "defaultVisible": true,
+      "rect": [
+        806,
+        747,
+        117,
+        184
+      ],
+      "pivot": [
+        861,
+        822
+      ],
+      "reconstructed": "上沿延伸 30 px，软化过渡并移除旧切口。"
+    },
+    {
+      "id": "hand_R",
+      "name": "手 R",
+      "file": "hand_R.png",
+      "order": 18,
+      "defaultVisible": true,
+      "rect": [
+        1206,
+        1037,
+        65,
+        153
+      ],
+      "pivot": [
+        1233,
+        1042
+      ],
+      "reconstructed": "补掌根"
+    },
+    {
+      "id": "upper_arm_R",
+      "name": "飞行袖 R",
+      "file": "upper_arm_R.png",
+      "order": 19,
+      "defaultVisible": true,
+      "rect": [
+        1086,
+        545,
+        140,
+        338
+      ],
+      "pivot": [
+        1162,
+        610
+      ],
+      "reconstructed": "补画肩部和腋下布料，延长肘部，内外侧收拢至袖口。"
+    },
+    {
+      "id": "forearm_R",
+      "name": "前臂 R",
+      "file": "forearm_R.png",
+      "order": 20,
+      "defaultVisible": true,
+      "rect": [
+        1169,
+        848,
+        82,
+        208
+      ],
+      "pivot": [
+        1187,
+        822
+      ],
+      "reconstructed": "补袖内与腕关节"
+    },
+    {
+      "id": "sleeve_R",
+      "name": "卷袖和袖口 R",
+      "file": "sleeve_R.png",
+      "order": 21,
+      "defaultVisible": true,
+      "rect": [
+        1125,
+        747,
+        118,
+        184
+      ],
+      "pivot": [
+        1187,
+        822
+      ],
+      "reconstructed": "上沿延伸 30 px，软化过渡并移除旧切口。"
+    },
+    {
+      "id": "bracelet",
+      "name": "智能手环",
+      "file": "bracelet.png",
+      "order": 22,
+      "defaultVisible": true,
+      "rect": [
+        1202,
+        1017,
+        59,
+        42
+      ],
+      "pivot": [
+        1233,
+        1042
+      ]
+    },
+    {
+      "id": "body",
+      "name": "飞行服上身",
+      "file": "body.png",
+      "order": 23,
+      "defaultVisible": true,
+      "rect": [
+        872,
+        504,
+        306,
+        357
+      ],
+      "pivot": [
+        1024,
+        872
+      ],
+      "reconstructed": "补领内和耳机下肩线"
+    },
+    {
+      "id": "waist",
+      "name": "收腰松紧带",
+      "file": "waist.png",
+      "order": 24,
+      "defaultVisible": true,
+      "rect": [
+        923,
+        842,
+        202,
+        56
+      ],
+      "pivot": [
+        1024,
+        877
+      ]
+    },
+    {
+      "id": "headphone_band",
+      "name": "耳机连接带",
+      "file": "headphone_band.png",
+      "order": 25,
+      "defaultVisible": true,
+      "rect": [
+        938,
+        502,
+        173,
+        38
+      ],
+      "pivot": [
+        1024,
+        514
+      ],
+      "reconstructed": "参照半身耳机弧度补颈后带"
+    },
+    {
+      "id": "neck",
+      "name": "颈部",
+      "file": "neck.png",
+      "order": 26,
+      "defaultVisible": true,
+      "rect": [
+        990,
+        448,
+        74,
+        111
+      ],
+      "pivot": [
+        1024,
+        521
+      ],
+      "reconstructed": "颈部向下巴内和衣领内延伸"
+    },
+    {
+      "id": "collar",
+      "name": "立领和拉链头",
+      "file": "collar.png",
+      "order": 27,
+      "defaultVisible": true,
+      "rect": [
+        980,
+        513,
+        87,
+        54
+      ],
+      "pivot": [
+        1024,
+        559
+      ]
+    },
+    {
+      "id": "headphone_L",
+      "name": "独立耳罩 L",
+      "file": "headphone_L.png",
+      "order": 28,
+      "defaultVisible": true,
+      "rect": [
+        930,
+        516,
+        70,
+        82
+      ],
+      "pivot": [
+        963,
+        539
+      ]
+    },
+    {
+      "id": "headphone_R",
+      "name": "独立耳罩 R",
+      "file": "headphone_R.png",
+      "order": 29,
+      "defaultVisible": true,
+      "rect": [
+        1051,
+        515,
+        69,
+        82
+      ],
+      "pivot": [
+        1085,
+        539
+      ]
+    },
+    {
+      "id": "ear_L",
+      "name": "独立耳朵 L",
+      "file": "ear_L.png",
+      "order": 30,
+      "defaultVisible": true,
+      "rect": [
+        917,
+        396,
+        56,
+        62
+      ],
+      "pivot": [
+        948,
+        426
+      ],
+      "reconstructed": "补耳根至脸颊内至少20像素"
+    },
+    {
+      "id": "ear_R",
+      "name": "独立耳朵 R",
+      "file": "ear_R.png",
+      "order": 31,
+      "defaultVisible": true,
+      "rect": [
+        1075,
+        396,
+        56,
+        62
+      ],
+      "pivot": [
+        1099,
+        426
+      ],
+      "reconstructed": "补耳根至脸颊内至少20像素"
+    },
+    {
+      "id": "face",
+      "name": "脸和耳朵",
+      "file": "face.png",
+      "order": 32,
+      "defaultVisible": true,
+      "rect": [
+        931,
+        280,
+        185,
+        230
+      ],
+      "pivot": [
+        1024,
+        408
+      ],
+      "reconstructed": "从脸底分离耳朵，补双颊边缘"
+    },
+    {
+      "id": "blush",
+      "name": "双颊红晕",
+      "file": "blush.png",
+      "order": 32.5,
+      "defaultVisible": false,
+      "rect": [
+        946,
+        423,
+        154,
+        35
+      ],
+      "pivot": [
+        1024,
+        408
+      ],
+      "reconstructed": "独立可调腮红，原脸底保留。"
+    },
+    {
+      "id": "eye_white_L",
+      "name": "眼白 L",
+      "file": "eye_white_L.png",
+      "order": 33,
+      "defaultVisible": true,
+      "rect": [
+        948,
+        393,
+        49,
+        34
+      ],
+      "pivot": [
+        981,
+        412
+      ],
+      "reconstructed": "补上睑内眼白"
+    },
+    {
+      "id": "eye_white_R",
+      "name": "眼白 R",
+      "file": "eye_white_R.png",
+      "order": 34,
+      "defaultVisible": true,
+      "rect": [
+        1050,
+        393,
+        48,
+        34
+      ],
+      "pivot": [
+        1067,
+        412
+      ],
+      "reconstructed": "补上睑内眼白"
+    },
+    {
+      "id": "eye_iris_L",
+      "name": "虹膜与高光 L",
+      "file": "eye_iris_L.png",
+      "order": 35,
+      "defaultVisible": true,
+      "rect": [
+        967,
+        398,
+        28,
+        28
+      ],
+      "pivot": [
+        981,
+        412
+      ],
+      "reconstructed": "用同侧高清虹膜补上移出的高光底色",
+      "clipTo": "eye_white_L"
+    },
+    {
+      "id": "eye_iris_R",
+      "name": "虹膜与高光 R",
+      "file": "eye_iris_R.png",
+      "order": 36,
+      "defaultVisible": true,
+      "rect": [
+        1052,
+        397,
+        29,
+        29
+      ],
+      "pivot": [
+        1067,
+        412
+      ],
+      "reconstructed": "用同侧高清虹膜补上移出的高光底色",
+      "clipTo": "eye_white_R"
+    },
+    {
+      "id": "eye_highlight_L",
+      "name": "眼睛高光 L",
+      "file": "eye_highlight_L.png",
+      "order": 37,
+      "defaultVisible": true,
+      "rect": [
+        970,
+        399,
+        23,
+        24
+      ],
+      "pivot": [
+        981,
+        412
+      ],
+      "clipTo": "eye_white_L"
+    },
+    {
+      "id": "eye_highlight_R",
+      "name": "眼睛高光 R",
+      "file": "eye_highlight_R.png",
+      "order": 38,
+      "defaultVisible": true,
+      "rect": [
+        1054,
+        399,
+        24,
+        24
+      ],
+      "pivot": [
+        1066,
+        412
+      ],
+      "clipTo": "eye_white_R"
+    },
+    {
+      "id": "eyelid_upper_L",
+      "name": "上睑与睫毛 L",
+      "file": "eyelid_upper_L.png",
+      "order": 39,
+      "defaultVisible": true,
+      "rect": [
+        944,
+        384,
+        55,
+        37
+      ],
+      "pivot": [
+        981,
+        396
+      ]
+    },
+    {
+      "id": "eyelid_upper_R",
+      "name": "上睑与睫毛 R",
+      "file": "eyelid_upper_R.png",
+      "order": 40,
+      "defaultVisible": true,
+      "rect": [
+        1046,
+        384,
+        57,
+        36
+      ],
+      "pivot": [
+        1067,
+        396
+      ]
+    },
+    {
+      "id": "eyelid_lower_L",
+      "name": "下眼线 L",
+      "file": "eyelid_lower_L.png",
+      "order": 41,
+      "defaultVisible": true,
+      "rect": [
+        972,
+        423,
+        19,
+        4
+      ],
+      "pivot": [
+        981,
+        425
+      ]
+    },
+    {
+      "id": "eyelid_lower_R",
+      "name": "下眼线 R",
+      "file": "eyelid_lower_R.png",
+      "order": 42,
+      "defaultVisible": true,
+      "rect": [
+        1057,
+        423,
+        19,
+        4
+      ],
+      "pivot": [
+        1067,
+        425
+      ]
+    },
+    {
+      "id": "eye_closed_L",
+      "name": "闭眼 L",
+      "file": "eye_closed_L.png",
+      "order": 43,
+      "defaultVisible": false,
+      "rect": [
+        947,
+        408,
+        50,
+        11
+      ],
+      "pivot": [
+        981,
+        416
+      ],
+      "reconstructed": "沿原眼角补闭眼睫毛"
+    },
+    {
+      "id": "eye_closed_R",
+      "name": "闭眼 R",
+      "file": "eye_closed_R.png",
+      "order": 44,
+      "defaultVisible": false,
+      "rect": [
+        1051,
+        408,
+        50,
+        11
+      ],
+      "pivot": [
+        1067,
+        416
+      ],
+      "reconstructed": "沿原眼角补闭眼睫毛"
+    },
+    {
+      "id": "brow_L",
+      "name": "眉毛 L",
+      "file": "brow_L.png",
+      "order": 45,
+      "defaultVisible": true,
+      "rect": [
+        957,
+        363,
+        33,
+        11
+      ],
+      "pivot": [
+        981,
+        366
+      ]
+    },
+    {
+      "id": "brow_R",
+      "name": "眉毛 R",
+      "file": "brow_R.png",
+      "order": 46,
+      "defaultVisible": true,
+      "rect": [
+        1045,
+        363,
+        26,
+        7
+      ],
+      "pivot": [
+        1067,
+        366
+      ]
+    },
+    {
+      "id": "nose",
+      "name": "鼻尖",
+      "file": "nose.png",
+      "order": 47,
+      "defaultVisible": true,
+      "rect": [
+        1007,
+        423,
+        31,
+        35
+      ],
+      "pivot": [
+        1022,
+        444
+      ]
+    },
+    {
+      "id": "mouth_closed",
+      "name": "嘴 · 闭合",
+      "file": "mouth_closed.png",
+      "order": 48,
+      "defaultVisible": true,
+      "rect": [
+        1001,
+        460,
+        47,
+        21
+      ],
+      "pivot": [
+        1024,
+        469
+      ]
+    },
+    {
+      "id": "mouth_half",
+      "name": "嘴 · 微张",
+      "file": "mouth_half.png",
+      "order": 49,
+      "defaultVisible": false,
+      "rect": [
+        1005,
+        465,
+        38,
+        16
+      ],
+      "pivot": [
+        1024,
+        469
+      ],
+      "reconstructed": "沿闭嘴口角补齿列、口腔与舌面"
+    },
+    {
+      "id": "mouth_open",
+      "name": "嘴 · 张开",
+      "file": "mouth_open.png",
+      "order": 50,
+      "defaultVisible": false,
+      "rect": [
+        1005,
+        465,
+        38,
+        25
+      ],
+      "pivot": [
+        1024,
+        469
+      ],
+      "reconstructed": "沿闭嘴口角补齿列、口腔与舌面"
+    },
+    {
+      "id": "shadow_hair_on_face",
+      "name": "刘海投影",
+      "file": "shadow_hair_on_face.png",
+      "order": 51,
+      "defaultVisible": true,
+      "rect": [
+        946,
+        326,
+        158,
+        94
+      ],
+      "pivot": [
+        1024,
+        357
+      ],
+      "reconstructed": "独立刘海投影"
+    },
+    {
+      "id": "hair_side_L",
+      "name": "鬓发 L",
+      "file": "hair_side_L.png",
+      "order": 52,
+      "defaultVisible": true,
+      "rect": [
+        855,
+        260,
+        163,
+        181
+      ],
+      "pivot": [
+        929,
+        333
+      ],
+      "reconstructed": "发旋内侧与鬓角按发流重分层并补画。"
+    },
+    {
+      "id": "hair_side_R",
+      "name": "鬓发 R",
+      "file": "hair_side_R.png",
+      "order": 53,
+      "defaultVisible": true,
+      "rect": [
+        1020,
+        259,
+        169,
+        184
+      ],
+      "pivot": [
+        1118,
+        333
+      ],
+      "reconstructed": "发旋内侧与鬓角按发流重分层并补画。星形发夹下方复原了发丝和高光。"
+    },
+    {
+      "id": "fringe_L",
+      "name": "刘海 L",
+      "file": "fringe_L.png",
+      "order": 54,
+      "defaultVisible": true,
+      "rect": [
+        879,
+        227,
+        205,
+        168
+      ],
+      "pivot": [
+        978,
+        270
+      ],
+      "reconstructed": "发旋内侧与鬓角按发流重分层并补画。"
+    },
+    {
+      "id": "fringe_R",
+      "name": "刘海 R",
+      "file": "fringe_R.png",
+      "order": 55,
+      "defaultVisible": true,
+      "rect": [
+        930,
+        227,
+        226,
+        174
+      ],
+      "pivot": [
+        1067,
+        270
+      ],
+      "reconstructed": "发旋内侧与鬓角按发流重分层并补画。星形发夹下方复原了发丝和高光。"
+    },
+    {
+      "id": "fringe_C",
+      "name": "刘海 C",
+      "file": "fringe_C.png",
+      "order": 56,
+      "defaultVisible": true,
+      "rect": [
+        981,
+        270,
+        66,
+        149
+      ],
+      "pivot": [
+        1018,
+        270
+      ],
+      "reconstructed": "三束根部互相搭接，发夹下补原发纹"
+    },
+    {
+      "id": "hair_curl",
+      "name": "呆毛",
+      "file": "hair_curl.png",
+      "order": 57,
+      "defaultVisible": true,
+      "rect": [
+        933,
+        130,
+        148,
+        131
+      ],
+      "pivot": [
+        1005,
+        247
+      ]
+    },
+    {
+      "id": "hairpin_star",
+      "name": "星形发夹",
+      "file": "hairpin_star.png",
+      "order": 58,
+      "defaultVisible": true,
+      "rect": [
+        1076,
+        301,
+        63,
+        66
+      ],
+      "pivot": [
+        1108,
+        335
+      ]
+    }
+  ]
+}
