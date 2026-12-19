@@ -1,6 +1,5 @@
-// 动画用的小工具：弹簧、平滑噪声、眨眼计时。
-// 说明：这些目前放在框架层（TypeScript）。正式的物理和自动眨眼要进核心
-// （docs/FEATURES.md 的 B、C 部分），到时这里只保留调用。
+// 页面上做“演出”用的小工具：弹簧、平滑噪声、帧率统计。
+// 眨眼、呼吸、跟随、口型和头发物理已经在核心里（mimus_advance），不在这里。
 
 /** 可复现的随机数（0..1） */
 export class Rng {
@@ -46,29 +45,6 @@ export function noise(t: number, seed: number): number {
     return (hash(i, s) * (1 - w) + hash(i + 1, s) * w) * 2 - 1;
   };
   return one(t, seed) * 0.65 + one(t * 2.17 + 5.3, seed + 11) * 0.35;
-}
-
-/** 眨眼：随机间隔，偶尔连眨两下。value() 返回眼睛开合（1 睁，0 闭）。 */
-export class Blinker {
-  private next: number;
-  private start = -1;
-  private again = false;
-  constructor(private rng: Rng) { this.next = rng.range(1.2, 3.5); }
-  value(t: number): number {
-    if (this.start < 0 && t >= this.next) {
-      this.start = t;
-      this.again = this.rng.next() < 0.18;
-    }
-    if (this.start < 0) return 1;
-    const u = t - this.start;
-    const close = 0.07, hold = 0.045, open = 0.14;
-    if (u < close) return 1 - ease(u / close);
-    if (u < close + hold) return 0;
-    if (u < close + hold + open) return ease((u - close - hold) / open);
-    this.start = -1;
-    this.next = t + (this.again ? this.rng.range(0.12, 0.22) : this.rng.range(2.2, 5.5));
-    return 1;
-  }
 }
 
 export function ease(u: number): number {

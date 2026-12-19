@@ -108,17 +108,19 @@ class Head:
 
 # —— 头发等悬垂物的摆动 ——
 
-def swing_delta(pts, root_y, length, amp, power=1.5, upward=False, lift=0.12):
+def swing_delta(pts, root_y, length, amp, power=1.5, upward=False, lift=0.12, start=0.0):
     """一束头发被甩向一侧时每个点的偏移。
 
     生活里的例子：手里提着一根绳子，上端不动，越往下甩得越开。
     root_y 是不动的那一端；length 是从那里到发梢的长度；amp 是发梢的最大横向位移。
     upward=True 用于向上翘的呆毛（根在下、梢在上）。lift：甩开时发梢略微抬起的比例。
+    start：从发束的几成处才开始动（0 = 整束，0.45 = 只有下半段）。配合两节的摆锤链，
+    一个参数管整束、另一个只管下半段，发梢就能比发根晚一拍。
     """
     out = []
     for (_, y) in pts:
         t = (root_y - y) if upward else (y - root_y)
-        w = min(max(t / length, 0.0), 1.2) ** power
+        w = min(max((t / length - start) / (1.0 - start), 0.0), 1.2) ** power
         out.append(amp * w)
         out.append(-abs(amp) * w * lift)
     return out

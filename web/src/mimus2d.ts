@@ -28,6 +28,14 @@ interface CoreExports {
   mimus_group_name(m: Ptr, i: number): Ptr;
   mimus_group_opacities(m: Ptr): Ptr;
   mimus_update(m: Ptr): void;
+  mimus_advance(m: Ptr, dt: number): void;
+  mimus_set_auto(m: Ptr, flags: number): void;
+  mimus_set_look(m: Ptr, x: number, y: number): void;
+  mimus_set_talking(m: Ptr, on: number): void;
+  mimus_set_mouth(m: Ptr, level: number): void;
+  mimus_set_wind(m: Ptr, x: number): void;
+  mimus_seed(m: Ptr, seed: number): void;
+  mimus_param_final(m: Ptr): Ptr;
   mimus_mesh_count(m: Ptr): number;
   mimus_mesh_name(m: Ptr, i: number): Ptr;
   mimus_mesh_vertex_count(m: Ptr, i: number): number;
@@ -65,6 +73,14 @@ function isSealed(b: Uint8Array): boolean {
 export const BLEND_NORMAL = 0;
 export const BLEND_ADD = 1;
 export const BLEND_MULTIPLY = 2;
+
+/** 自动行为的开关，可以相加 */
+export const AUTO_BLINK = 1;
+export const AUTO_BREATH = 2;
+export const AUTO_LOOK = 4;
+export const AUTO_PHYSICS = 8;
+export const AUTO_LIP = 16;
+export const AUTO_ALL = 31;
 
 /** WASM 核心。一个页面加载一次，可以创建多个模型。 */
 export class MimusCore {
@@ -237,6 +253,27 @@ export class MimusModel {
     const i = typeof which === 'number' ? which : this.findGroup(which);
     if (i < 0 || i >= this.groups.length) return;
     new Float32Array(this.x.memory.buffer, this.groupPtr, this.groups.length)[i] = value;
+  }
+
+  /**
+   * 推进自动行为和物理（眨眼、呼吸、跟随、口型、头发）。dt：距上一帧的秒数。
+   * 每帧的顺序： setParam… → advance(dt) → update() → 绘制。
+   */
+  advance(dt: number): void { this.x.mimus_advance(this.m, dt); }
+  /** 开关各项自动行为，例如 AUTO_PHYSICS | AUTO_BLINK */
+  setAuto(flags: number): void { this.x.mimus_set_auto(this.m, flags); }
+  /** 看向哪里：-1..1，x 右为正，y 下为正 */
+  setLook(x: number, y: number): void { this.x.mimus_set_look(this.m, x, y); }
+  /** 没有语音时，按说话的节奏自动开合嘴 */
+  setTalking(on: boolean): void { this.x.mimus_set_talking(this.m, on ? 1 : 0); }
+  /** 有语音时直接给音量 0..1；传负数表示不用音量 */
+  setMouth(level: number): void { this.x.mimus_set_mouth(this.m, level); }
+  /** 横向的风，正 = 吹向画面右 */
+  setWind(x: number): void { this.x.mimus_set_wind(this.m, x); }
+  seed(n: number): void { this.x.mimus_seed(this.m, n >>> 0); }
+  /** 合成了自动行为和物理之后、真正用来算形状的参数值（update 之后有效） */
+  finalParam(i: number): number {
+    return new Float32Array(this.x.memory.buffer, this.x.mimus_param_final(this.m), this.params.length)[i];
   }
 
   update(): void {

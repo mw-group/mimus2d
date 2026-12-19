@@ -22,7 +22,8 @@ subprocess.run(["python3", str(root / "tools/mimusc.py"), str(build / "morphe.js
 layers = json.loads((src / "layers.json").read_text(encoding="utf-8"))
 labels = {p["id"]: p["label"] for p in layers["parameters"]}
 labels.update({"HairBack": "后发", "HairLongL": "左长发", "HairLongR": "右长发", "HairSideL": "左侧发",
-               "Fringe": "刘海和右侧发"})
+               "Fringe": "刘海和右侧发", "HairBack2": "后发·发梢", "HairLongL2": "左长发·发梢",
+               "HairLongR2": "右长发·发梢"})
 names = {l["id"]: l.get("name", "") for l in layers["layers"]}
 
 atlas = build / "morphe_atlas.png"

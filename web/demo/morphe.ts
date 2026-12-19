@@ -1,5 +1,5 @@
 // Morphe 接入测试页。资源由 web/build_morphe.py 内嵌。
-import { MimusCore, MimusRenderer } from '../src/mimus2d';
+import { AUTO_ALL, AUTO_PHYSICS, MimusCore, MimusRenderer } from '../src/mimus2d';
 import { MorpheDriver } from './morphe_driver';
 import { FpsMeter } from '../src/motion';
 
@@ -14,7 +14,7 @@ const GROUPS: [string, (n: string) => boolean][] = [
   ['身体', (n) => ['BodyX', 'BodyZ', 'Breath'].includes(n)],
   ['头', (n) => n.startsWith('Head')],
   ['眼睛、眉毛、嘴', (n) => /^(Eye|Brow|Mouth)/.test(n)],
-  ['头发和耳机', (n) => /^(Hair|Fringe|Curl|Phones)/.test(n)],
+  ['头发和耳机（会叠加物理）', (n) => /^(Hair|Fringe|Curl|Phones)/.test(n)],
   ['左臂（画面左）', (n) => /^(Arm|Elbow|Wrist)L$/.test(n)],
   ['右臂（画面右）', (n) => /^(Arm|Elbow|Wrist)R$/.test(n)],
   ['左腿（画面左）', (n) => /^(Thigh|Knee|Ankle|Foot|Lift)L$/.test(n)],
@@ -144,18 +144,34 @@ async function main(): Promise<void> {
 
     const solo = Number(layerSel.value);
     const auto = solo < 0 && (mode.idle.checked || mode.follow.checked || mode.talk.checked || mode.move.checked);
+    const breathIndex = model.findParam('Breath');
     if (auto) {
-      const v = driver.update(dt, {
-        idle: mode.idle.checked, follow: mode.follow.checked, talk: mode.talk.checked, move: mode.move.checked, px, py,
+      // 演出部分算出“写给核心的值”；眨眼、呼吸、跟随、口型、头发由核心叠加
+      const stage = driver.update(dt, {
+        idle: mode.idle.checked, follow: mode.follow.checked, talk: mode.talk.checked, move: mode.move.checked,
+        px, py, breath: breathIndex >= 0 ? model.finalParam(breathIndex) : 0,
       });
-      model.params.forEach((p, i) => { if (p.name in v) sliders[i].value = String(v[p.name]); });
+      model.params.forEach((p, i) => model.setParam(i, p.name in stage.params ? stage.params[p.name] : p.def));
+      model.setAuto(AUTO_ALL);
+      model.setLook(stage.lookX, stage.lookY);
+      model.setTalking(mode.talk.checked);
+      model.setWind(stage.wind);
+    } else {
+      // 手动：完全按滑块的值，只保留头发物理（拖头部的滑块时头发会跟着甩）
+      model.params.forEach((_, i) => model.setParam(i, Number(sliders[i].value)));
+      model.setAuto(solo < 0 ? AUTO_PHYSICS : 0);
+      model.setLook(0, 0);
+      model.setTalking(false);
+      model.setWind(0);
     }
+    model.advance(dt);
+    model.update();
     model.params.forEach((p, i) => {
-      const v = Number(sliders[i].value);
-      model.setParam(i, v);
+      // 自动时滑块显示核心最终用的值；手动时滑块就是输入，不去改它
+      const v = auto ? model.finalParam(i) : Number(sliders[i].value);
+      if (auto) sliders[i].value = String(v);
       readouts[i].textContent = v.toFixed(p.max - p.min > 5 ? 1 : 2);
     });
-    model.update();
 
     gl!.clearColor(0, 0, 0, 0);
     gl!.clear(gl!.COLOR_BUFFER_BIT);
@@ -193,7 +209,7 @@ async function main(): Promise<void> {
     (window as unknown as Record<string, unknown>).mimusTest = {
       step: (n: number, dt: number) => { for (let i = 0; i < n; i++) frame(dt); },
       pointer: (x: number, y: number) => { px = x; py = y; },
-      values: () => Object.fromEntries(model.params.map((p, i) => [p.name, Number(sliders[i].value)])),
+      values: () => Object.fromEntries(model.params.map((p, i) => [p.name, model.finalParam(i)])),
     };
     frame(1 / 60);
     return;

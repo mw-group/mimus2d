@@ -51,6 +51,49 @@ SWING = {
 }
 
 
+TIPS = ("HairBack", "HairLongL", "HairLongR")
+
+# —— 物理：每束头发一条摆锤链 ——
+#    period：自己来回晃一次的秒数（越大越重、越慢）；damping：越大停得越快；
+#    scale：甩到头时参数走多少；wind：受风的程度。
+DRIVE = [{"param": "HeadX", "weight": 30}, {"param": "HeadZ", "weight": 20},
+         {"param": "BodyX", "weight": 45}, {"param": "BodyZ", "weight": 12}]
+
+
+def chain(cid, param, period, damping, scale, wind=0, two=False):
+    outs = [{"param": param, "link": 1, "scale": scale}]
+    if two:
+        # 发梢相对发根多弯的量本身就大，系数取小一些，否则发梢会甩到头
+        outs.append({"param": param + "2", "link": 2, "scale": scale * 0.55, "relative": True})
+    return {"id": cid, "links": 2 if two else 1, "length": 100, "period": period, "damping": damping,
+            "wind": wind, "inputs": DRIVE, "outputs": outs}
+
+
+PHYSICS = [
+    chain("hairBack", "HairBack", 1.25, 1.6, 1.8, wind=60, two=True),
+    chain("hairLongL", "HairLongL", 1.45, 1.3, 1.9, wind=90, two=True),
+    chain("hairLongR", "HairLongR", 1.32, 1.45, 1.9, wind=90, two=True),
+    chain("hairSideL", "HairSideL", 0.75, 2.4, 3.2, wind=40),
+    chain("fringe", "Fringe", 0.60, 2.8, 3.4, wind=30),
+    chain("curl", "Curl", 0.50, 1.2, 5.0, wind=50),
+    chain("phones", "Phones", 0.70, 4.0, 1.6),
+]
+
+# —— 自动行为 ——
+AUTO = [
+    {"type": "blink", "param": "EyeOpenL", "min": 2.2, "max": 5.5, "double": 0.18},
+    {"type": "blink", "param": "EyeOpenR"},
+    {"type": "breath", "param": "Breath", "amount": 1, "period": 3.7},
+    # 跟随：眼睛快，头慢一些并且略微冲过头再回来，身体最慢
+    {"type": "look", "param": "EyeBallX", "x": 0.78, "speed": 24, "damping": 0.95},
+    {"type": "look", "param": "EyeBallY", "y": 0.78, "speed": 24, "damping": 0.95},
+    {"type": "look", "param": "HeadX", "x": 0.72, "speed": 6.5, "damping": 0.8},
+    {"type": "look", "param": "HeadY", "y": 0.6, "speed": 6.5, "damping": 0.8},
+    {"type": "look", "param": "BodyX", "x": 0.16, "speed": 2.0, "damping": 1.0},
+    {"type": "lip", "param": "MouthOpen", "gain": 1, "speed": 46},
+]
+
+
 def default_origin(deformer_id):
     """一个轴心在默认姿势下的画布位置：把它和所有父轴心的默认原点加起来。"""
     by_id = {d["id"]: d for d in codex["deformers"]}
@@ -136,6 +179,8 @@ for m in codex["meshes"]:
         if lid in SWING:
             param, root, length, amp = SWING[lid]
             adds.append(swing_add(pts, param, root, length, amp))
+            if param in TIPS:   # 长的发束：下半段另有一个参数，由摆锤链的第二节带动
+                adds.append(swing_add(pts, param + "2", root, length, amp * 0.9, start=0.45, power=1.3))
         elif lid == "hair_curl":
             adds.append(swing_add(pts, "Curl", rect[1] + rect[3], rect[3], 18, upward=True, power=1.3))
     out["adds"] = adds
@@ -161,13 +206,14 @@ for d in codex["deformers"]:
 params = []
 for p in codex["params"]:
     if p["id"] == "HairSwing":
-        params += [dict(p, id=n) for n in ("HairBack", "HairLongL", "HairLongR")]
+        for n in TIPS:
+            params += [dict(p, id=n), dict(p, id=n + "2")]
     else:
         params.append(p)
         if p["id"] == "Fringe":
             params.append(dict(p, id="HairSideL"))
 
-model = dict(codex, params=params, deformers=deformers, meshes=meshes)
+model = dict(codex, params=params, deformers=deformers, meshes=meshes, physics=PHYSICS, auto=AUTO)
 pathlib.Path(sys.argv[2]).write_text(json.dumps(model), encoding="utf-8")
 head_meshes = [m for m in meshes if m.get("adds") is not None and m["parent"] == "Head"]
 print(f"头部重绑 {len(head_meshes)} 层，顶点 {sum(len(m['uvs']) // 2 for m in head_meshes)} 个；"
