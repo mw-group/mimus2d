@@ -350,6 +350,8 @@ export interface DrawOptions {
   wireframe?: boolean;
   /** 只画这一个网格（不透明、不带遮罩），用来单独检查图层 */
   solo?: number;
+  /** 不画这些网格（按编号），用来检查被它们盖住的部分 */
+  hidden?: ReadonlySet<number>;
 }
 
 export class MimusRenderer {
@@ -538,7 +540,7 @@ export class MimusRenderer {
     for (let k = 0; k < order.length; k++) {
       const i = order[k];
       const o = solo >= 0 ? 1 : model.opacity(i) * globalOpacity;
-      if (o <= 0) continue;
+      if (o <= 0 || (solo < 0 && opt.hidden?.has(i))) continue;
       const mesh = model.meshes[i];
       if (mesh.blend === BLEND_ADD) gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
       else if (mesh.blend === BLEND_MULTIPLY) gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
