@@ -28,7 +28,9 @@ BY_ID = {l["id"]: l for l in LAYERS}
 import os
 SIDE_DEPTH = float(os.environ.get("MORPHE_SIDE_DEPTH", "0.06"))   # 测试用：可以临时换别的深度对比
 EAR_DEPTH = float(os.environ.get("MORPHE_EAR_DEPTH", "-0.08"))
-MOUTH_REST = -0.5      # 平常的嘴角位置：-1 撇嘴，-0.5 平嘴（平常），0 素材原样的嘴（微笑），1 笑得更开
+# 平常的嘴角位置：-1 撇嘴，0 素材原样的嘴（微笑），1 笑得更开。
+# 平常是一条很浅的弧（神仲 12-20 第二次指定，图 11）；两套素材的嘴弯度不同，所以各取各的值
+MOUTH_REST = {"bust": -0.45, "full": -0.3}[kind]
 ELBOW_GLUE = float(os.environ.get("MORPHE_ELBOW_GLUE", "0.30"))    # 手肘粘合半径（× 脸宽）；测试用：可以换别的值对比
 GLUE_ON = os.environ.get("MORPHE_GLUE", "1") != "0"                # 测试用：关掉粘合对比
 ATLAS_SIZE = 4096 if kind == "bust" else 2048
@@ -215,7 +217,7 @@ params = [P("BodyX", -1, 1), P("BodyZ", -3, 3), P("Breath", 0, 1),
           P("HeadX", -1, 1), P("HeadY", -1, 1), P("HeadZ", -5, 5),
           P("EyeOpenL", 0, 1, 1), P("EyeOpenR", 0, 1, 1), P("EyeBallX", -1, 1), P("EyeBallY", -1, 1),
           P("BrowL", -1, 1), P("BrowR", -1, 1), P("MouthOpen", 0, 1),
-          # 平常的嘴是平的（神仲 12-20 指定）：素材里画的是微笑，对应 0；默认取 -0.5，正好把它拉平
+          # 平常的嘴是一条很浅的弧（神仲 12-20 指定）：素材里画的是微笑，对应 0
           P("MouthForm", -1, 1, MOUTH_REST)]
 for s in STRANDS.values():
     params.append(P(s["param"], -1, 1))
@@ -474,7 +476,7 @@ motions = [
 ]
 expressions = [
     {"id": "happy", "fade": 0.3, "items": [{"param": "Flush", "mode": "add", "value": 0.35},
-                                            {"param": "MouthForm", "mode": "add", "value": 0.5},      # 平嘴 → 微笑（正好是素材原样的嘴，神仲确认这个是微笑）
+                                            {"param": "MouthForm", "mode": "add", "value": -MOUTH_REST},   # 平常 → 微笑（正好回到素材原样的嘴，神仲确认这个是微笑）
                                             {"param": "EyeOpenL", "mode": "multiply", "value": 0.7},
                                             {"param": "EyeOpenR", "mode": "multiply", "value": 0.7},
                                             {"param": "BrowL", "mode": "add", "value": -0.3},
@@ -493,7 +495,7 @@ expressions = [
                                              {"param": "HeadY", "mode": "add", "value": 0.3},
                                              {"param": "EyeBallY", "mode": "add", "value": 0.3}]},
     {"id": "shy", "fade": 0.5, "items": [{"param": "Flush", "mode": "add", "value": 1.0},
-                                          {"param": "MouthForm", "mode": "add", "value": 0.35},     # 抿着嘴的一点点笑
+                                          {"param": "MouthForm", "mode": "add", "value": -0.6 * MOUTH_REST},   # 抿着嘴的一点点笑
                                           {"param": "EyeBallY", "mode": "add", "value": 0.35},
                                           {"param": "EyeBallX", "mode": "add", "value": -0.3},
                                           {"param": "HeadY", "mode": "add", "value": 0.2},
@@ -502,12 +504,12 @@ expressions = [
                                           {"param": "BrowL", "mode": "add", "value": -0.15},
                                           {"param": "BrowR", "mode": "add", "value": -0.15}]},
     {"id": "angry", "fade": 0.3, "items": [{"param": "Flush", "mode": "add", "value": 0.6},
-                                            {"param": "MouthForm", "mode": "add", "value": -0.5},     # 平嘴 → 撇嘴
+                                            {"param": "MouthForm", "mode": "add", "value": -1 - MOUTH_REST},   # 平常 → 撇嘴（到 -1）
                                             {"param": "BrowL", "mode": "add", "value": 0.8},
                                             {"param": "BrowR", "mode": "add", "value": 0.8},
                                             {"param": "EyeOpenL", "mode": "multiply", "value": 0.82},
                                             {"param": "EyeOpenR", "mode": "multiply", "value": 0.82}]},
-    {"id": "serious", "fade": 0.3, "items": [{"param": "MouthForm", "mode": "add", "value": -0.15},
+    {"id": "serious", "fade": 0.3, "items": [{"param": "MouthForm", "mode": "add", "value": -0.25},
                                               {"param": "BrowL", "mode": "add", "value": 0.65},
                                               {"param": "BrowR", "mode": "add", "value": 0.65},
                                               {"param": "EyeOpenL", "mode": "multiply", "value": 0.86},
