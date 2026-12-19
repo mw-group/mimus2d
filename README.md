@@ -22,4 +22,4 @@
 
 ## 状态
 
-见 `docs/ARCHITECTURE.md` 的“里程碑”。
+见 `docs/FEATURES.md`（完整功能列表与推进顺序）。
