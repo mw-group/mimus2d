@@ -39,7 +39,9 @@ DEPTH = [
     ("face", 0.0, True),
     ("eye_", 0.023, True), ("eyelid_", 0.03, True), ("brow_", 0.04, True),
     ("nose", 0.115, True), ("mouth_", 0.03, True), ("shadow_hair_on_face", 0.015, True),
-    ("hair_side_", 0.06, True), ("fringe_", 0.11, True), ("hairpin_star", 0.13, True), ("hair_curl", 0.08, True),
+    # 鬓发和刘海的深度故意设得很接近：v02 这几层的根部是直线切口，
+    # 它们之间前后错开得越多，切口露出来得越多。素材修好以后可以把鬓发调回 0.06 左右，层次会更明显。
+    ("hair_side_", 0.10, True), ("fringe_", 0.11, True), ("hairpin_star", 0.125, True), ("hair_curl", 0.08, True),
 ]
 
 
@@ -264,7 +266,8 @@ else:
                        f"hand_{s}": f"Wrist{s}", f"thigh_{s}": f"Thigh{s}", f"shin_{s}": f"Knee{s}",
                        f"ankle_{s}": f"Ankle{s}", f"foot_{s}": f"Foot{s}"})
     # 靠近关节的一小段不跟着转（留在上一段肢体里面）：(关节参数, 过渡带的长度)
-    BLEND = {"shin": ("Knee", 0.2 * W), "forearm": ("Elbow", 0.12 * W)}
+    # 袖口那一团也要处理：它挂在手肘上，上沿却应该留在上臂里，否则弯手肘时内侧会裂开一个口子
+    BLEND = {"shin": ("Knee", 0.2 * W), "forearm": ("Elbow", 0.12 * W), "sleeve": ("Elbow", 0.3 * W)}
     HEAD_ORIGIN = origin_of("Head")
     for L in LAYERS:
         lid, order = L["id"], L["order"]
