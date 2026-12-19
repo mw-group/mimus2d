@@ -346,6 +346,17 @@ else:
                 step *= len(a["keys"])
             angles = [joints[parent]["keyforms"][k * step].get("angle", 0) for k in range(len(keys))]
             m["adds"].append(joint_blend_add(pts, o, pname + side, keys, band, angles=angles))
+        if stem == "thigh":
+            # 抬腿是整条大腿往上平移：靠近髋关节的那一段同样要留在胯部里面不动，否则大腿上端会从胯部侧面顶出来
+            jd = joints[parent]
+            lift, n = jd["axes"][1], len(jd["axes"][0]["keys"])
+            rise = jd["keyforms"][n]["origin"][1] - jd["keyforms"][0]["origin"][1]
+            stay = []
+            for (x, y) in pts:
+                u = min(max((o[1] - y) / BLEND["thigh"][1], 0.0), 1.0)
+                stay += [0.0, -rise * u * u * (3 - 2 * u)]
+            m["adds"].append({"axes": [{"param": lift["param"], "keys": list(lift["keys"])}],
+                              "keyforms": [{"points": [0.0] * len(stay)}, {"points": stay}]})
         if stem in FOLLOW:
             # 这一段伸过下一个关节的那一小截跟着下一段转（和下一段的 BLEND 用同一个过渡带）
             child = FOLLOW[stem] + side
@@ -353,6 +364,32 @@ else:
             cangles = [k.get("angle", 0) for k in joints[child]["keyforms"]][:len(caxis["keys"])]
             m["adds"].append(joint_follow_add(pts, origin_of(child), caxis["param"], caxis["keys"],
                                               BLEND[FOLLOW_BAND[stem]][1], angles=cangles))
+        if lid == "hips":
+            # 胯部压在两条大腿上面：它伸过髋关节的下沿要分左右跟着各自的大腿走（转动和抬腿都跟），
+            # 否则大腿一动，胯部下沿的轮廓线和裤缝就和大腿错开。中线不动，越靠外侧跟得越多。
+            cx, band = origin_of("Hips")[0], BLEND["thigh"][1]
+            for sd in ("L", "R"):
+                jd, (jx, jy) = joints["Thigh" + sd], origin_of("Thigh" + sd)
+                rot, lift = jd["axes"][0], jd["axes"][1]
+                n = len(rot["keys"])
+                degs = [k.get("angle", 0) for k in jd["keyforms"][:n]]
+                rise = jd["keyforms"][n]["origin"][1] - jd["keyforms"][0]["origin"][1]
+
+                def weight(x, y):
+                    u = min(max((jy - y) / band, 0.0), 1.0)
+                    v = min(max((x - cx) / (jx - cx), 0.0), 1.0)
+                    return (1 - u * u * (3 - 2 * u)) * v * v * (3 - 2 * v)
+                kfs = []
+                for deg in degs:
+                    out = []
+                    for (x, y) in pts:
+                        dx, dy, a = x - jx, y - jy, math.radians(deg * weight(x, y))
+                        out += [dx * math.cos(a) - dy * math.sin(a) - dx, dx * math.sin(a) + dy * math.cos(a) - dy]
+                    kfs.append({"points": out})
+                m["adds"].append({"axes": [{"param": rot["param"], "keys": list(rot["keys"])}], "keyforms": kfs})
+                m["adds"].append({"axes": [{"param": lift["param"], "keys": list(lift["keys"])}],
+                                  "keyforms": [{"points": [0.0] * (2 * len(pts))},
+                                               {"points": [c for (x, y) in pts for c in (0.0, rise * weight(x, y))]}]})
         if lid in TORSO:
             m["adds"].append(torso_turn_add(pts, BY_ID["body"]["rect"]))
         if lid == "body":   # 呼吸时胸口略微鼓起（整体的上下起伏由 Breathing 关节负责）
