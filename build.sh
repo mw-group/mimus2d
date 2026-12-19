@@ -29,4 +29,12 @@ clang++ $STRICT -O2 $CORE tests/dump.cpp -o build/dump
 node tests/wasm_dump.mjs build/mimus2d_core.wasm build/basic.mimus > build/dump_wasm.txt
 python3 tests/compare.py build/dump_native.txt build/dump_wasm.txt
 
+
+
+if [ -d web/node_modules ]; then
+  echo "== 演示页"
+  python3 web/build_demo.py
+else
+  echo "== 跳过演示页（先在 web/ 里运行 npm install）"
+fi
 echo "== 全部通过"

@@ -11,14 +11,19 @@
 | `core/src/` | 核心：读模型、按参数算顶点。受约束的 C++（无异常、无 RTTI、无标准库、不分配内存） |
 | `tools/mimusc.py` | 模型编译器：JSON 描述 → 二进制 `.mimus`（只在我们自己这边运行） |
 | `tests/` | 自动测试（原生 + WASM） |
-| `web/` | 网页端的薄接口和演示（后续） |
+| `web/src/mimus2d.ts` | 网页框架层：加载核心和模型，WebGL 绘制 |
+| `web/demo.html` | 演示页，**双击即可打开**（核心、模型、贴图都内嵌在里面） |
+| `demo/` | 生成占位角色的脚本（程序画的测试图） |
 | `docs/` | 架构与文件格式说明 |
 
 ## 构建与测试
 
     ./build.sh          # 原生测试 + WASM 构建 + WASM 对比测试
 
-需要 clang（带 wasm32 目标）、wasm-ld、python3、node。
+需要 clang（带 wasm32 目标）、wasm-ld、g++、python3（带 Pillow）、node。
+演示页还需要先在 `web/` 里运行一次 `npm install`。
+
+只想看效果不需要构建：直接打开 `web/demo.html`。
 
 ## 状态
 
