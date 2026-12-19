@@ -156,7 +156,8 @@ def head_mesh(lid, origin, order):
         # 嘴角：素材里只有一种（微笑的）嘴形，靠变形把嘴角往下压、中间往上顶，做出平嘴和撇嘴；反过来就是笑得更开。
         # 把嘴当成一条弧线：离中间越远移动越多，两端和中间方向相反。
         mr = BY_ID["mouth_half"]["rect"]
-        mcx, mhw, depth = mr[0] + mr[2] / 2, mr[2] / 2, 0.021 * W
+        # 全身那套的嘴画得比半身弯（按比例约两倍），要掰得更多才能到同样的平嘴
+        mcx, mhw, depth = mr[0] + mr[2] / 2, mr[2] / 2, (0.021 if kind == "bust" else 0.04) * W
         gain = 1.0 if lid == "mouth_closed" else 0.6        # 张着的嘴少变一些，否则牙齿和舌头会歪
         def bend(v):
             pts_out = []
