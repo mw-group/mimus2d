@@ -91,6 +91,8 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
         !get_chunk(data, h, fourcc('G', 'O', 'R', 'D'), &m->gords) ||
         !get_chunk(data, h, fourcc('H', 'I', 'T', 'A'), &m->hits) ||
         !get_chunk(data, h, fourcc('U', 'S', 'E', 'R'), &m->users) ||
+        !get_chunk(data, h, fourcc('P', 'O', 'S', 'E'), &m->poses) ||
+        !get_chunk(data, h, fourcc('M', 'A', 'T', 'L'), &m->materials) ||
         !get_chunk(data, h, fourcc('F', '3', '2', 'P'), &m->f32) ||
         !get_chunk(data, h, fourcc('U', '1', '6', 'P'), &m->u16s) ||
         !get_chunk(data, h, fourcc('U', '3', '2', 'P'), &m->u32s))
@@ -165,6 +167,7 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
             if (m->u32s[s.mask_first + k] >= m->meshes.count) return MIMUS_ERR_MESH;
         if (s.blend > MIMUS_BLEND_MULTIPLY) return MIMUS_ERR_MESH;
         if (s.texture >= m->info->texture_count) return MIMUS_ERR_MESH;
+        if (s.material > m->materials.count) return MIMUS_ERR_MESH;
     }
     for (u32 i = 0; i < m->adds.count; i++) {
         const AddRec& a = m->adds[i];
@@ -204,7 +207,24 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
     }
     for (u32 i = 0; i < m->autos.count; i++) {
         const AutoRec& a = m->autos[i];
-        if (a.type < kAutoBlink || a.type > kAutoLip || a.param >= m->params.count) return MIMUS_ERR_PARAM;
+        if (a.type < kAutoBlink || a.type > kAutoVowel || a.param >= m->params.count) return MIMUS_ERR_PARAM;
+        if (a.type == kAutoVowel && (!(a.a >= 1 && a.a <= (float)kVowels) || a.a != (float)(u32)a.a || !(a.b > -1e6f && a.b < 1e6f)))
+            return MIMUS_ERR_PARAM;
+    }
+    for (u32 i = 0; i < m->poses.count; i++) {
+        const PoseRec& p = m->poses[i];
+        if (!name_ok(*m, p.name)) return MIMUS_ERR_STRING;
+        if (p.group_count < 1 || p.group_count > kMaxPoseOptions) return MIMUS_ERR_GROUP;
+        if (!range_ok(p.group_first, p.group_count, m->u32s.count)) return MIMUS_ERR_GROUP;
+        for (u32 k = 0; k < p.group_count; k++)
+            if (m->u32s[p.group_first + k] >= m->groups.count) return MIMUS_ERR_GROUP;
+        if (p.default_choice < -1 || p.default_choice >= (i32)p.group_count) return MIMUS_ERR_GROUP;
+        if (!(p.fade >= 0 && p.fade <= 1e4f)) return MIMUS_ERR_GROUP;
+    }
+    for (u32 i = 0; i < m->materials.count; i++) {
+        const MaterialRec& r = m->materials[i];
+        if (!name_ok(*m, r.name) || !name_ok(*m, r.shader)) return MIMUS_ERR_STRING;
+        if (r.param_count > 64 || !range_ok(r.param_first, r.param_count, m->f32.count)) return MIMUS_ERR_MESH;
     }
     for (u32 i = 0; i < m->gords.count; i++) {
         const GordRec& g = m->gords[i];
@@ -334,6 +354,15 @@ u64 layout(mimus_model* m, void* memory) {
     m->mesh_order = ar.take<float>(m->meshes.count);
     m->mesh_dirty = ar.take<u8>(m->meshes.count);
     m->render_order = ar.take<u32>(m->meshes.count);
+    m->pose_choice = ar.take<i32>(m->poses.count);
+    m->pose_rate = ar.take<float>(m->poses.count);
+    m->pose_w_first = ar.take<u32>(m->poses.count);
+    u64 pose_options = 0;
+    for (u32 i = 0; i < m->poses.count; i++) {
+        if (memory) m->pose_w_first[i] = (u32)pose_options;
+        pose_options += m->poses[i].group_count;
+    }
+    m->pose_w = ar.take<float>(pose_options);
     m->group_order = ar.take<float>(m->gords.count);
     m->mesh_block = ar.take<u32>(m->meshes.count);
     if (memory) {
@@ -539,6 +568,42 @@ int32_t mimus_expression_find(const mimus_model* m, const char* name) {
     return -1;
 }
 float mimus_model_opacity(const mimus_model* m) { return m->model_opacity; }
+
+uint32_t mimus_pose_count(const mimus_model* m) { return m->poses.count; }
+const char* mimus_pose_name(const mimus_model* m, uint32_t i) { return i < m->poses.count ? str_at(m, m->poses[i].name) : nullptr; }
+int32_t mimus_pose_find(const mimus_model* m, const char* name) {
+    if (!name) return -1;
+    for (u32 i = 0; i < m->poses.count; i++)
+        if (str_eq(str_at(m, m->poses[i].name), name)) return (i32)i;
+    return -1;
+}
+uint32_t mimus_pose_option_count(const mimus_model* m, uint32_t i) { return i < m->poses.count ? m->poses[i].group_count : 0; }
+const char* mimus_pose_option_name(const mimus_model* m, uint32_t i, uint32_t k) {
+    if (i >= m->poses.count || k >= m->poses[i].group_count) return nullptr;
+    return str_at(m, m->groups[m->u32s[m->poses[i].group_first + k]].name);
+}
+int32_t mimus_pose_current(const mimus_model* m, uint32_t i) { return i < m->poses.count ? m->pose_choice[i] : -1; }
+void mimus_pose_set(mimus_model* m, uint32_t i, int32_t choice, float fade) {
+    if (i >= m->poses.count) return;
+    const PoseRec& p = m->poses[i];
+    m->pose_choice[i] = (choice >= 0 && (u32)choice < p.group_count) ? choice : -1;
+    if (!(fade >= 0 && fade <= 1e4f)) fade = p.fade;
+    m->pose_rate[i] = fade > 1e-4f ? 1 / fade : 1e4f;
+}
+
+int32_t mimus_mesh_material(const mimus_model* m, uint32_t i) { return i < m->meshes.count ? (i32)m->meshes[i].material - 1 : -1; }
+uint32_t mimus_material_count(const mimus_model* m) { return m->materials.count; }
+const char* mimus_material_name(const mimus_model* m, uint32_t i) { return i < m->materials.count ? str_at(m, m->materials[i].name) : nullptr; }
+const char* mimus_material_shader(const mimus_model* m, uint32_t i) { return i < m->materials.count ? str_at(m, m->materials[i].shader) : nullptr; }
+uint32_t mimus_material_param_count(const mimus_model* m, uint32_t i) { return i < m->materials.count ? m->materials[i].param_count : 0; }
+const float* mimus_material_params(const mimus_model* m, uint32_t i) {
+    return i < m->materials.count ? m->f32.ptr + m->materials[i].param_first : nullptr;
+}
+
+void mimus_set_vowel(mimus_model* m, uint32_t vowel, float level) {
+    m->vowel_host = vowel <= kVowels ? vowel : 0;
+    m->vowel_level = !(level >= 0) ? 0 : (level > 1 ? 1 : level);
+}
 
 uint32_t mimus_hit_count(const mimus_model* m) { return m->hits.count; }
 const char* mimus_hit_name(const mimus_model* m, uint32_t i) { return i < m->hits.count ? str_at(m, m->hits[i].name) : nullptr; }

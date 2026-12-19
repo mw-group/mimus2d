@@ -1,7 +1,8 @@
 // Morphe v03 测试页：v03 和 v02 两个版本 × 半身 / 全身，共四个模型，可以随时切换对比。
 // 资源由 web/build_morphe_v03.py 内嵌。
-import { AUTO_ALL, AUTO_BLINK, AUTO_PHYSICS, MimusCore, MimusModel, MimusRenderer, PRIORITY_FORCE, PRIORITY_NORMAL } from '../src/mimus2d';
+import { AUTO_ALL, AUTO_BLINK, AUTO_LIP, AUTO_PHYSICS, MimusCore, MimusModel, MimusRenderer, PRIORITY_FORCE, PRIORITY_NORMAL } from '../src/mimus2d';
 import { FpsMeter, ease } from '../src/motion';
+import { TextLipSync } from '../src/lipsync';
 import { MorpheDriver } from './morphe_driver_v03';
 
 interface Asset {
@@ -72,6 +73,14 @@ async function main(): Promise<void> {
     await img.decode();
     URL.revokeObjectURL(url);
     const renderer = new MimusRenderer(gl, model, [img]);
+    // 自定义着色器的例子：一道斜着扫过去的高光。模型的材质里写了着色器名 sweep 和三个数（密度、速度、亮度）
+    renderer.registerShader('sweep', `
+      vec4 mimusShade(vec4 c, vec2 uv, vec2 screen) {
+        float d = fract((screen.x + screen.y) * uParam[0] - uTime * uParam[1]);
+        float band = smoothstep(0.0, 0.035, d) * smoothstep(0.07, 0.035, d);
+        c.rgb += c.a * band * uParam[2];
+        return c;
+      }`);
     const [hx, hy] = asset.info.head, fw = asset.info.faceWidth;
     const hasLimbs = model.findParam('KneeL') >= 0;
     const fit = model.height / (fw * 2.3);          // 脸占画面高度的四成多
@@ -138,6 +147,9 @@ async function main(): Promise<void> {
   const motionBox = $('motionbox'), motionBtns = $('motions'), exprSel = $<HTMLSelectElement>('expr'), force = $<HTMLInputElement>('force');
   const GESTURE_LAYER = 1;      // 小动作放在第 1 层，第 0 层留给以后的待机动作
   let eventNote = '', eventUntil = 0, clock = 0;
+  const lip = new TextLipSync();
+  const sayBox = $<HTMLInputElement>('saytext'), sayOut = $('sayout');
+  $('say').addEventListener('click', () => { lip.start(sayBox.value, 8); });
   let testView: View | null = null;      // 自动检查时用来对准某一处放大
 
   function selectModel(): void {
@@ -301,12 +313,20 @@ async function main(): Promise<void> {
       model.setWind(stage.wind);
     } else {
       model.params.forEach((_, i) => model.setParam(i, Number(sliders[i].value)));
-      model.setAuto(solo < 0 ? AUTO_PHYSICS : 0);
+      model.setAuto(solo < 0 ? AUTO_PHYSICS | AUTO_LIP : 0);    // 手动调参时也保留口型，按文字说话才有效
       model.setLook(0, 0);
       model.setTalking(false);
       model.setWind(0);
     }
     clock += dt;
+    // 按文字说话：一个字一个字往前走，每个字对应一个元音
+    if (lip.speaking) {
+      lip.update(dt, model);
+      sayOut.textContent = Array.from(sayBox.value).slice(0, lip.index).join('');
+      if (!lip.speaking) model.setVowel(0, 0);
+    }
+    // 发夹：有姿势切换数据的模型用它来戴上、摘下（淡入淡出）；没有的旧模型直接不画
+    if (model.poses.length) model.setPose('hairpin', hidePin.checked ? null : 'hairpin');
     model.advance(dt);
     for (const ev of model.events()) { eventNote = `事件：${ev.name}（动作 ${ev.motion}）`; eventUntil = clock + 1.5; }
     if (clock < eventUntil) message = (message ? message + '；' : '') + eventNote;
@@ -347,7 +367,8 @@ async function main(): Promise<void> {
     cur.renderer.draw({
       scale: view.scale, offsetX: model.width / 2 - view.x, offsetY: model.height / 2 - view.y,
       wireframe: wire.checked, solo: solo >= 0 ? solo : undefined,
-      hidden: hidePin.checked ? new Set(model.meshes.map((m, k) => (m.name === 'hairpin_star' ? k : -1)).filter((k) => k >= 0)) : undefined,
+      time: clock,
+      hidden: hidePin.checked && !model.poses.length ? new Set(model.meshes.map((m, k) => (m.name === 'hairpin_star' ? k : -1)).filter((k) => k >= 0)) : undefined,
     });
     gl!.disable(gl!.SCISSOR_TEST);
 
@@ -370,6 +391,8 @@ async function main(): Promise<void> {
       play: (name: string, forced = false) => cur.model.playMotion(name, GESTURE_LAYER, forced ? PRIORITY_FORCE : PRIORITY_NORMAL),
       expression: (name: string | null) => cur.model.setExpression(name),
       note: () => note.textContent,
+      say: (text: string, cps = 8) => lip.start(text, cps),
+      vowel: (v: number, level = 1) => cur.model.setVowel(v, level),
       hit: (x: number, y: number) => cur.model.hitTest(x, y),
       user: (key: string) => cur.model.user(0, 0, key),
       zoom: (x: number, y: number, scale: number) => { testView = scale > 0 ? { name: '', scale, x, y, beyond: true } : null; },

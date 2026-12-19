@@ -173,6 +173,28 @@ def v15():
     }
 
 
+def v16():
+    """1.6 增加的功能：姿势切换、元音口型、材质。"""
+    tri = lambda mid, **kw: {"id": mid, "uvs": TRI_UV, "indices": TRI_IDX, "keyforms": [{"points": [0, 0, 1, 0, 0, 1]}], **kw}
+    return {
+        "canvas": {"width": 100, "height": 100}, "textures": 1,
+        "params": [{"id": n, "min": lo, "max": hi, "default": d} for n, lo, hi, d in [
+            ("Open", 0, 2, 0), ("Form", -2, 2, 0)]],
+        "groups": [{"id": "down"}, {"id": "up"}, {"id": "side", "opacity": 0.5}, {"id": "hatOn"}],
+        "materials": [{"id": "glow", "shader": "sweep", "params": [0.25, 1.5, -2]}, {"id": "plain"}],
+        "meshes": [tri("armDown", group="down"), tri("armUp", group="up", material="glow"), tri("armSide", group="side"),
+                   tri("hat", group="hatOn", material="plain"), tri("free")],
+        "poses": [{"id": "arms", "groups": ["down", "up", "side"], "default": "down", "fade": 0.5},
+                  {"id": "hat", "groups": ["hatOn"], "default": None, "fade": 0.2}],
+        "auto": [{"type": "lip", "param": "Open", "gain": 1, "speed": 46},
+                 {"type": "vowel", "vowel": "a", "param": "Open", "value": 0.9},
+                 {"type": "vowel", "vowel": "i", "param": "Open", "value": 0.3},
+                 {"type": "vowel", "vowel": "i", "param": "Form", "value": 0.8},
+                 {"type": "vowel", "vowel": "u", "param": "Form", "value": -0.8},
+                 {"type": "vowel", "vowel": "o", "param": "Open", "value": 0.7}],
+    }
+
+
 def motion():
     """动作和表情的测试模型：只看参数值、组透明度。"""
     one = lambda p, v, **kw: {"param": p, "keys": [[0, v], [1, v]], **kw}
@@ -218,6 +240,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 2:
         with open(sys.argv[2], "w", encoding="utf-8") as f:
             json.dump(behave(), f, indent=1)
+    if len(sys.argv) > 6:
+        with open(sys.argv[6], "w", encoding="utf-8") as f:
+            json.dump(v16(), f, indent=1)
     if len(sys.argv) > 5:
         with open(sys.argv[5], "w", encoding="utf-8") as f:
             json.dump(v15(), f, indent=1)

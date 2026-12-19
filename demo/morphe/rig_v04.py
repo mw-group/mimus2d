@@ -383,6 +383,23 @@ for m in meshes:
         m["colors"] += [tint("Flush", multiply=flush), tint("Pale", multiply=[226, 236, 250], screen=[10, 14, 24])]
     m["colors"].append(tint("Shade", multiply=[132, 144, 186]))
 
+# —— 元音口型：五个元音各自的“张多大、嘴角往哪边” ——
+# 素材只有一套嘴，所以用 开合 + 嘴角 两个参数来区分：あ 张大，い 咧开，う 撅起，え 半开略咧，お 张圆
+VOWEL = {"a": (0.85, 0.0), "i": (0.3, 0.9), "u": (0.28, -0.9), "e": (0.5, 0.5), "o": (0.7, -0.6)}
+for v, (opening, form) in VOWEL.items():
+    extra_auto.append({"type": "vowel", "vowel": v, "param": "MouthOpen", "value": opening})
+    if form:
+        extra_auto.append({"type": "vowel", "vowel": v, "param": "MouthForm", "value": form})
+
+# —— 姿势切换和材质的例子：发夹可以戴上、摘下（交叉淡化），并且用自定义着色器加一道扫过的高光 ——
+groups = [{"id": "hairpin"}]
+poses = [{"id": "hairpin", "groups": ["hairpin"], "default": "hairpin", "fade": 0.35}]
+materials = [{"id": "pin_shine", "shader": "sweep", "params": [3.0, 0.3, 0.5]}]   # 条纹密度、速度、亮度
+for m in meshes:
+    if m["id"] == "hairpin_star":
+        m["group"] = "hairpin"
+        m["material"] = "pin_shine"
+
 # —— 点击区域和自定义数据 ——
 HIT = {"face": "head", "body": "body", "hairpin_star": "hairpin"}
 for m in meshes:
@@ -501,7 +518,8 @@ if os.environ.get("MORPHE_TEST_CULL"):     # 只用于检查背面剔除：头�
 
 model = {"canvas": {"width": meta["canvas"]["width"], "height": meta["canvas"]["height"]}, "textures": 1,
          "params": params, "deformers": deformers, "meshes": meshes, "physics": physics, "auto": auto,
-         "motions": motions, "expressions": expressions, "glue": glue, "user": USER}
+         "motions": motions, "expressions": expressions, "glue": glue, "user": USER,
+         "groups": groups, "poses": poses, "materials": materials}
 pathlib.Path(sys.argv[3]).write_text(json.dumps(model), encoding="utf-8")
 atlas_img.save(sys.argv[4])
 info = {"kind": kind, "faceWidth": W, "head": [head.cx, head.cy], "layers": {l["id"]: l.get("name", "") for l in LAYERS}}

@@ -15,7 +15,8 @@ python3 tools/gen_key_inc.py "$KEY" build/mimus_key.inc
 KEYED="-DMIMUS_HAVE_KEY -Ibuild"
 
 echo "== 编译测试模型"
-python3 tests/make_models.py build/basic.json build/behave.json build/motion.json build/extra.json build/v15.json
+python3 tests/make_models.py build/basic.json build/behave.json build/motion.json build/extra.json build/v15.json build/v16.json
+python3 tools/mimusc.py build/v16.json build/v16.mimus
 python3 tools/mimusc.py build/v15.json build/v15.mimus
 python3 tools/mimusc.py build/extra.json build/extra.mimus
 python3 tools/mimusc.py build/motion.json build/motion.mimus
@@ -41,6 +42,8 @@ ${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_extra.cpp -o build/test_ext
 ./build/test_extra build/extra.mimus
 ${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_v15.cpp -o build/test_v15
 ./build/test_v15 build/v15.mimus
+${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_v16.cpp -o build/test_v16
+./build/test_v16 build/v16.mimus
 ${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_pack.cpp -o build/test_pack
 ./build/test_pack build/v15.mimp build/v15.mimp.sealed build/v15.mimus build/placeholder.png build/notes.txt
 ${SAN_CXX:-g++} $STRICT $SAN $KEYED -DMIMUS_SEALED_ONLY $CORE tests/test_pack.cpp -o build/test_pack_sealed

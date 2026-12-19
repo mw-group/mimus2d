@@ -63,6 +63,7 @@
   }
   .field { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 10px; }
   .toggles label.off { opacity: .4; cursor: default; }
+  input[type=text] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; width: 100%; }
   .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
   .buttons button { padding: 5px 10px; }
   label.inline { display: flex; align-items: center; gap: 8px; cursor: pointer; }
@@ -115,7 +116,7 @@
     <label><input type="checkbox" id="joints"> 全身关节测试（全身模型）</label>
     <label><input type="checkbox" id="move"> 踏步摆臂（全身模型）</label>
     <label><input type="checkbox" id="wire"> 显示网格</label>
-    <label><input type="checkbox" id="hidepin"> 隐藏星形发夹（看下面的头发）</label>
+    <label><input type="checkbox" id="hidepin"> 摘下星形发夹（姿势切换，淡出）</label>
   </div>
   <div id="motionbox">
     <h2>动作（数据在模型里，由核心播放）</h2>
@@ -124,6 +125,10 @@
     <p class="note">直接点角色的头、身体或发夹也会有反应（点击区域由核心判断）。</p>
     <p class="note">动作只接管头、眉、眼、嘴，可以和待机、跟随、说话同时开。连点会被拒绝，除非勾选“强制打断”。</p>
     <label class="inline"><input type="checkbox" id="force"> 强制打断</label>
+    <h2 style="margin-top:12px">按文字说话（元音口型）</h2>
+    <input type="text" id="saytext" value="こんにちは、モルフェです。きょうも いいてんきですね。" aria-label="要说的话">
+    <button id="say" type="button" style="margin-top:6px">说这句话</button>
+    <p class="note" id="sayout" aria-live="off"></p>
   </div>
   <div class="field"><span>单层检查</span><select id="layer" aria-label="单层检查"></select></div>
   <button id="reset" type="button">恢复默认姿势</button>

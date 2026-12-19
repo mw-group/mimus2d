@@ -50,6 +50,19 @@ interface CoreExports {
   mimus_mesh_multiply_color(m: Ptr, i: number): number;
   mimus_mesh_screen_color(m: Ptr, i: number): number;
   mimus_mesh_color(m: Ptr, i: number): Ptr;
+  mimus_pose_count(m: Ptr): number;
+  mimus_pose_name(m: Ptr, i: number): Ptr;
+  mimus_pose_option_count(m: Ptr, i: number): number;
+  mimus_pose_option_name(m: Ptr, i: number, k: number): Ptr;
+  mimus_pose_current(m: Ptr, i: number): number;
+  mimus_pose_set(m: Ptr, i: number, choice: number, fade: number): void;
+  mimus_set_vowel(m: Ptr, vowel: number, level: number): void;
+  mimus_mesh_material(m: Ptr, mesh: number): number;
+  mimus_material_count(m: Ptr): number;
+  mimus_material_name(m: Ptr, i: number): Ptr;
+  mimus_material_shader(m: Ptr, i: number): Ptr;
+  mimus_material_param_count(m: Ptr, i: number): number;
+  mimus_material_params(m: Ptr, i: number): Ptr;
   mimus_pack_count(data: Ptr, size: number): number;
   mimus_pack_kind(data: Ptr, size: number, i: number): number;
   mimus_pack_name(data: Ptr, size: number, i: number): Ptr;
@@ -187,6 +200,8 @@ export interface MeshInfo {
   maskInverted: boolean;
   /** 翻到背面时不画 */
   cull: boolean;
+  /** 材质序号，-1 = 普通画法 */
+  material: number;
   masks: number[];
   multiply: [number, number, number, number];
   screen: [number, number, number, number];
@@ -210,6 +225,10 @@ export class MimusModel {
   readonly expressions: string[] = [];
   /** 点击区域的名字 */
   readonly hitAreas: string[] = [];
+  /** 姿势切换：每一项是一组互斥的选项 */
+  readonly poses: { name: string; options: string[] }[] = [];
+  /** 材质：着色器的名字和一组数，由自定义着色器使用 */
+  readonly materials: { name: string; shader: string; params: number[] }[] = [];
   /** 自定义数据。kind：0 模型，1 参数，2 组，3 网格，4 变形器，5 动作，6 表情 */
   readonly userData: { kind: number; target: number; key: string; value: string }[] = [];
   /** 上一次 update() 核心花的时间（毫秒） */
@@ -267,6 +286,18 @@ export class MimusModel {
       this.motions.push({ name: this.str(x.mimus_motion_name(m, i)), duration: x.mimus_motion_duration(m, i), loop: !!x.mimus_motion_loops(m, i) });
     for (let i = 0; i < x.mimus_expression_count(m); i++) this.expressions.push(this.str(x.mimus_expression_name(m, i)));
     for (let i = 0; i < x.mimus_hit_count(m); i++) this.hitAreas.push(this.str(x.mimus_hit_name(m, i)));
+    for (let i = 0; i < x.mimus_pose_count(m); i++) {
+      const options: string[] = [];
+      for (let k = 0; k < x.mimus_pose_option_count(m, i); k++) options.push(this.str(x.mimus_pose_option_name(m, i, k)));
+      this.poses.push({ name: this.str(x.mimus_pose_name(m, i)), options });
+    }
+    for (let i = 0; i < x.mimus_material_count(m); i++) {
+      const n = x.mimus_material_param_count(m, i);
+      this.materials.push({
+        name: this.str(x.mimus_material_name(m, i)), shader: this.str(x.mimus_material_shader(m, i)),
+        params: Array.from(new Float32Array(x.memory.buffer, x.mimus_material_params(m, i), n)),
+      });
+    }
     for (let i = 0; i < x.mimus_user_count(m); i++)
       this.userData.push({ kind: x.mimus_user_kind(m, i), target: x.mimus_user_target(m, i), key: this.str(x.mimus_user_key(m, i)), value: this.str(x.mimus_user_value(m, i)) });
     const buf = x.memory.buffer;
@@ -282,6 +313,7 @@ export class MimusModel {
         blend: x.mimus_mesh_blend(m, i),
         maskInverted: (x.mimus_mesh_flags(m, i) & 1) !== 0,
         cull: (x.mimus_mesh_flags(m, i) & 2) !== 0,
+        material: x.mimus_mesh_material(m, i),
         masks: Array.from(new Uint32Array(buf, x.mimus_mesh_masks(m, i), mc)),
         multiply: rgba(x.mimus_mesh_multiply_color(m, i)),
         screen: rgba(x.mimus_mesh_screen_color(m, i)),
@@ -397,6 +429,18 @@ export class MimusModel {
     return this.userData.find((u) => u.kind === kind && u.target === target && u.key === key)?.value;
   }
 
+  // —— 姿势切换、元音口型 ——
+  /** 把某一组姿势换成指定的选项（名字或序号；-1 或 null = 都不显示）。fade 不传 = 用模型里写的秒数。 */
+  setPose(pose: number | string, option: number | string | null, fade = -1): void {
+    const p = typeof pose === 'string' ? this.poses.findIndex((x) => x.name === pose) : pose;
+    if (p < 0 || p >= this.poses.length) return;
+    const o = option === null ? -1 : typeof option === 'string' ? this.poses[p].options.indexOf(option) : option;
+    this.x.mimus_pose_set(this.m, p, o, fade);
+  }
+  currentPose(pose: number): number { return this.x.mimus_pose_current(this.m, pose); }
+  /** 元音口型：0 不发音，1 あ 2 い 3 う 4 え 5 お；level 是 0..1 的强度 */
+  setVowel(vowel: number, level = 1): void { this.x.mimus_set_vowel(this.m, vowel, level); }
+
   // —— 表情 ——
   /** 换表情：传名字或序号，-1 或 null = 回到没有表情。fade 不传 = 用表情自带的秒数。 */
   setExpression(expr: number | string | null, fade = -1): void {
@@ -470,6 +514,13 @@ void main() {
   gl_FragColor = c;
 }`;
 
+// 自定义着色器：在取完贴图颜色之后、乘色之前插入一段宿主写的处理。
+// 宿主提供函数体：vec4 mimusShade(vec4 c, vec2 uv, vec2 screen)，c 是预乘 alpha 的贴图颜色；
+// 可以用 uParam[0..7]（材质里的那组数）和 uTime（秒）。
+const customFS = (body: string) => FS
+  .replace('varying vec2 vScreen;', 'varying vec2 vScreen;\nuniform float uParam[8];\nuniform float uTime;\n' + body)
+  .replace('  c.rgb *= uMultiply.rgb;', '  c = mimusShade(c, vUV, vScreen);\n  c.rgb *= uMultiply.rgb;');
+
 const FS_FLAT = `
 precision mediump float;
 uniform vec4 uColor;
@@ -487,6 +538,8 @@ export interface DrawOptions {
   wireframe?: boolean;
   /** 只画这一个网格（不透明、不带遮罩），用来单独检查图层 */
   solo?: number;
+  /** 当前时间（秒），给自定义着色器的 uTime 用 */
+  time?: number;
   /** 不画这些网格（按编号），用来检查被它们盖住的部分 */
   hidden?: ReadonlySet<number>;
 }
@@ -507,6 +560,9 @@ export class MimusRenderer {
   private readonly lineCount: number[] = [];
   private readonly maskKey: string[] = [];
   private readonly maskTargets = new Map<string, MaskTarget>();
+  private readonly custom = new Map<string, { prog: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }>();
+  private xform: number[] = [1, 1, 0, 0];
+  private time = 0;
 
   constructor(gl: WebGLRenderingContext, readonly model: MimusModel, images: TexImageSource[]) {
     this.gl = gl;
@@ -612,9 +668,35 @@ export class MimusRenderer {
     gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
   }
 
+  /**
+   * 登记一个自定义着色器。name 对应模型材质里的着色器名；body 是一段 GLSL，必须定义
+   * `vec4 mimusShade(vec4 c, vec2 uv, vec2 screen)`。没有登记的着色器名按普通画法画。
+   */
+  registerShader(name: string, body: string): void {
+    const gl = this.gl;
+    const prog = this.link(VS, customFS(body));
+    const u: Record<string, WebGLUniformLocation | null> = {};
+    for (const n of ['uXform', 'uTex', 'uMask', 'uMultiply', 'uScreen', 'uOpacity', 'uMaskMode', 'uParam', 'uTime'])
+      u[n] = gl.getUniformLocation(prog, n);
+    this.custom.set(name, { prog, u });
+  }
+
   private drawMesh(i: number, opacity: number, maskMode: number): void {
     const gl = this.gl;
     const mesh = this.model.meshes[i];
+    const mat = mesh.material >= 0 ? this.model.materials[mesh.material] : undefined;
+    const cp = mat ? this.custom.get(mat.shader) : undefined;
+    const u = cp ? cp.u : this.u;
+    if (cp) {       // 这个网格用自定义着色器：临时换过去，画完换回来
+      gl.useProgram(cp.prog);
+      gl.uniform4fv(u.uXform, this.xform);
+      gl.uniform1i(u.uTex, 0);
+      gl.uniform1i(u.uMask, 1);
+      const params = new Float32Array(8);
+      params.set(mat!.params.slice(0, 8));
+      gl.uniform1fv(u.uParam, params);
+      gl.uniform1f(u.uTime, this.time);
+    }
     this.bindMesh(i);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.textures[mesh.texture] ?? null);
@@ -622,13 +704,14 @@ export class MimusRenderer {
     // （用测试模型实际验证过：正常时显示，左右翻转后消失。）
     if (mesh.cull) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CW); } else gl.disable(gl.CULL_FACE);
     const col = this.model.color(i);
-    gl.uniform4f(this.u.uMultiply, col[0], col[1], col[2], 1);
-    gl.uniform4f(this.u.uScreen, col[3], col[4], col[5], 0);
-    gl.uniform1f(this.u.uOpacity, opacity);
-    gl.uniform1f(this.u.uMaskMode, maskMode);
+    gl.uniform4f(u.uMultiply, col[0], col[1], col[2], 1);
+    gl.uniform4f(u.uScreen, col[3], col[4], col[5], 0);
+    gl.uniform1f(u.uOpacity, opacity);
+    gl.uniform1f(u.uMaskMode, maskMode);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf[i]);
     gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
     this.drawCalls++;
+    if (cp) gl.useProgram(this.prog);
   }
 
   /** 把模型画到当前的默认帧缓冲。调用前请先 model.update()。 */
@@ -641,6 +724,8 @@ export class MimusRenderer {
     const sx = (2 * fit) / W, sy = (-2 * fit) / H;
     const cx = model.width / 2 - (opt.offsetX ?? 0), cy = model.height / 2 - (opt.offsetY ?? 0);
     const xform = [sx, sy, -cx * sx, -cy * sy];
+    this.xform = xform;
+    this.time = opt.time ?? 0;
     const globalOpacity = opt.opacity ?? 1;
     const solo = opt.solo ?? -1;
     const order = solo >= 0 ? new Uint32Array([solo]) : model.renderOrder();

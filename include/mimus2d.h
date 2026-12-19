@@ -128,6 +128,10 @@ MIMUS_API void mimus_set_auto(mimus_model* m, uint32_t flags);     /* 默认全�
 MIMUS_API void mimus_set_look(mimus_model* m, float x, float y);   /* 看向哪里，-1..1；x 右为正，y 下为正 */
 MIMUS_API void mimus_set_talking(mimus_model* m, uint32_t on);     /* 没有语音时：按说话的节奏自动开合嘴 */
 MIMUS_API void mimus_set_mouth(mimus_model* m, float level);       /* 有语音时：直接给音量 0..1；负数 = 不用音量 */
+/* 元音口型（模型里给了各个元音的嘴形数据才有效果）。vowel：0 不发音，1 あ 2 い 3 う 4 え 5 お；level：0..1 的强度。
+ * 宿主按台词一个字一个字地调用。没有调用过（vowel = 0）而 mimus_set_talking 开着时，核心自己随机换元音。 */
+enum { MIMUS_VOWEL_NONE = 0, MIMUS_VOWEL_A = 1, MIMUS_VOWEL_I = 2, MIMUS_VOWEL_U = 3, MIMUS_VOWEL_E = 4, MIMUS_VOWEL_O = 5 };
+MIMUS_API void mimus_set_vowel(mimus_model* m, uint32_t vowel, float level);
 MIMUS_API void mimus_set_wind(mimus_model* m, float x);            /* 横向的风，正 = 吹向画面右 */
 MIMUS_API void mimus_seed(mimus_model* m, uint32_t seed);          /* 眨眼等随机行为的种子 */
 /* 合成之后、真正使用的参数值（只读，长度 = 参数个数），在 mimus_update 之后有效 */
@@ -174,6 +178,26 @@ MIMUS_API const char* mimus_expression_name(const mimus_model* m, uint32_t i);
 MIMUS_API int32_t     mimus_expression_find(const mimus_model* m, const char* name);
 MIMUS_API void        mimus_expression_set(mimus_model* m, int32_t expr, float fade);
 MIMUS_API int32_t     mimus_expression_current(const mimus_model* m);
+
+/* 姿势切换：一组互斥的部件，同一时间只显示其中一个（比如放下的手臂和举起的手臂各画一套）。
+ * mimus_pose_set 换成第 choice 个，旧的淡出、新的淡入；choice = -1 表示都不显示。fade 为负 = 用模型里写的秒数。
+ * 时间由 mimus_advance 推进。 */
+MIMUS_API uint32_t    mimus_pose_count(const mimus_model* m);
+MIMUS_API const char* mimus_pose_name(const mimus_model* m, uint32_t i);
+MIMUS_API int32_t     mimus_pose_find(const mimus_model* m, const char* name);
+MIMUS_API uint32_t    mimus_pose_option_count(const mimus_model* m, uint32_t i);
+MIMUS_API const char* mimus_pose_option_name(const mimus_model* m, uint32_t i, uint32_t k);   /* 就是那个组的名字 */
+MIMUS_API int32_t     mimus_pose_current(const mimus_model* m, uint32_t i);
+MIMUS_API void        mimus_pose_set(mimus_model* m, uint32_t i, int32_t choice, float fade);
+
+/* 材质：模型给某些网格指定了着色器的名字和一组数，核心原样交给宿主，由宿主决定怎么画。
+ * mimus_mesh_material 返回材质序号，-1 = 这个网格用普通的画法。 */
+MIMUS_API int32_t      mimus_mesh_material(const mimus_model* m, uint32_t mesh);
+MIMUS_API uint32_t     mimus_material_count(const mimus_model* m);
+MIMUS_API const char*  mimus_material_name(const mimus_model* m, uint32_t i);
+MIMUS_API const char*  mimus_material_shader(const mimus_model* m, uint32_t i);
+MIMUS_API uint32_t     mimus_material_param_count(const mimus_model* m, uint32_t i);
+MIMUS_API const float* mimus_material_params(const mimus_model* m, uint32_t i);
 
 /* 点击区域：模型里给某些网格起了名字。mimus_hit_test 返回盖住 (x, y) 的最上面那个区域的序号，-1 = 没点中。
  * x、y 是画布像素，和网格顶点同一坐标系；按 mimus_update 之后的形状判断，完全透明的网格不算。 */

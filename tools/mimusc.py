@@ -59,6 +59,14 @@ JSON 字段：
                              {"param": "EyeOpenL", "mode": "multiply", "value": 0.7},
                              {"param": "Blush", "mode": "override", "value": 1}]}]
 
+1.6 增加的写法：
+  "poses": [{"id": "arms", "groups": ["armsDown", "armsUp"], "default": "armsDown", "fade": 0.3}]
+      姿势切换：这几个组同一时间只显示一个，切换时交叉淡化。default 写 null = 一开始都不显示。
+  "auto" 里： {"type": "vowel", "vowel": "a", "param": "MouthOpen", "value": 0.9}
+      元音口型：发这个元音时给参数加多少。同一个元音可以写多条（开合、嘴角……各一条）。
+  "materials": [{"id": "shine", "shader": "sweep", "params": [0.4, 1.5]}]，网格上 "material": "shine"
+      材质：着色器的名字和一组数，核心原样交给宿主，由宿主的自定义着色器去画。
+
 1.5 增加的写法：
   轴上  "smooth": true   关键形状之间走曲线而不是折线（至少 3 个关键值才有区别）。
         生活里的例子：折线像沿着几根直尺走，到每个关键值处拐一下；平滑像顺着一根弯尺走。
@@ -90,6 +98,7 @@ import struct
 import sys
 
 BLEND = {"normal": 0, "add": 1, "multiply": 2}
+VOWELS = {"a": 1, "i": 2, "u": 3, "e": 4, "o": 5}
 MAX_AXES = 6
 
 
@@ -305,6 +314,25 @@ def compile_model(src):
     if len(mesh_index) != len(meshes):
         raise CompileError("网格的 id 有重复")
     mesh = bytearray()
+    # 材质：着色器的名字 + 一组数，核心原样交给宿主
+    matl, material_index = bytearray(), {}
+    for mt in src.get("materials", []):
+        if mt["id"] in material_index:
+            raise CompileError(f"材质 {mt['id']} 重复")
+        vals = [float(v) for v in mt.get("params", [])]
+        if len(vals) > 64:
+            raise CompileError(f"材质 {mt['id']}: 最多 64 个数")
+        material_index[mt["id"]] = len(material_index)
+        matl += struct.pack("<IIII", b.string(mt["id"]), b.string(str(mt.get("shader", mt["id"]))), b.floats(vals), len(vals))
+
+    def material_of(o):
+        name = o.get("material")
+        if name is None:
+            return 0
+        if name not in material_index:
+            raise CompileError(f"{o['id']}: 没有材质 {name}")
+        return material_index[name] + 1
+
     hits = []       # (name, mesh)
     for m in meshes:
         mid = m["id"]
@@ -374,7 +402,31 @@ def compile_model(src):
                             (1 if m.get("mask_inverted") else 0) | (2 if m.get("cull") else 0),
                             mask_first, len(masks),
                             rgba(m.get("multiply"), [255, 255, 255, 255]),
-                            rgba(m.get("screen"), [0, 0, 0, 0]), 0)
+                            rgba(m.get("screen"), [0, 0, 0, 0]), material_of(m))
+
+    # 姿势切换：一组互斥的组
+    pose = bytearray()
+    seen_pose = set()
+    for ps in src.get("poses", []):
+        pid = ps["id"]
+        if pid in seen_pose:
+            raise CompileError(f"姿势 {pid} 重复")
+        seen_pose.add(pid)
+        options = ps.get("groups", [])
+        if not 1 <= len(options) <= 32:
+            raise CompileError(f"姿势 {pid}: 选项个数必须在 1..32")
+        for g in options:
+            if g not in group_index:
+                raise CompileError(f"姿势 {pid}: 没有组 {g}")
+        default = ps.get("default", options[0])
+        if default is not None and default not in options:
+            raise CompileError(f"姿势 {pid}: default 必须是 groups 里的一个，或者 null")
+        first = len(b.u32)
+        b.u32.extend(group_index[g] for g in options)
+        fade = float(ps.get("fade", 0.3))
+        if not 0 <= fade <= 1e4:
+            raise CompileError(f"姿势 {pid}: fade 不合法")
+        pose += struct.pack("<IIIif", b.string(pid), first, len(options), -1 if default is None else options.index(default), fade)
 
     # 粘合
     glue = []
@@ -447,6 +499,10 @@ def compile_model(src):
             vals = (3, a.get("x", 0), a.get("y", 0), a.get("speed", 8), a.get("damping", 1))
         elif t == "lip":      # 嘴全开时给参数加多少；开合的快慢
             vals = (4, a.get("gain", 1), a.get("speed", 46), 0, 0)
+        elif t == "vowel":    # 发某个元音时给参数加多少
+            if a.get("vowel") not in VOWELS:
+                raise CompileError(f"元音口型: vowel 要写 a、i、u、e、o 之一")
+            vals = (5, VOWELS[a["vowel"]], a.get("value", 0), 0, 0)
         else:
             raise CompileError(f"未知的自动行为类型 {t}")
         auto += struct.pack("<IIffff", vals[0], p, *[float(v) for v in vals[1:]])
@@ -565,6 +621,8 @@ def compile_model(src):
         ("GORD", b"".join(struct.pack("<IIII", *x) for x in gords)),
         ("HITA", b"".join(struct.pack("<II", *x) for x in hits)),
         ("USER", b"".join(struct.pack("<IIII", *x) for x in users)),
+        ("POSE", bytes(pose)),
+        ("MATL", bytes(matl)),
         ("F32P", struct.pack(f"<{len(b.f32)}f", *b.f32)),
         ("U16P", struct.pack(f"<{len(b.u16)}H", *b.u16)),
         ("U32P", struct.pack(f"<{len(b.u32)}I", *b.u32)),
@@ -580,7 +638,7 @@ def compile_model(src):
     while (header_size + len(body)) % 4:
         body += b"\0"
     total = header_size + len(body)
-    header = b"MIM2" + struct.pack("<HHIII", 1, 5, total, len(chunks), 0) + b"\0" * 12
+    header = b"MIM2" + struct.pack("<HHIII", 1, 6, total, len(chunks), 0) + b"\0" * 12
     return header + bytes(directory) + bytes(body)
 
 

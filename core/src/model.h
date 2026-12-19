@@ -57,6 +57,8 @@ struct mimus_model {
     mimus_view<mimus::GordRec> gords;
     mimus_view<mimus::HitRec> hits;
     mimus_view<mimus::UserRec> users;
+    mimus_view<mimus::PoseRec> poses;
+    mimus_view<mimus::MaterialRec> materials;
     mimus_view<float> f32;
     mimus_view<mimus::u16> u16s;
     mimus_view<mimus::u32> u32s;
@@ -87,6 +89,10 @@ struct mimus_model {
     float* mesh_order;
     mimus::u8* mesh_dirty;
     mimus::u32* render_order;
+    mimus::i32* pose_choice;        // 每个姿势现在选的是第几个（-1 = 都不显示）
+    float* pose_rate;               // 每个姿势淡入淡出的速度（每秒走多少）
+    mimus::u32* pose_w_first;       // 每个姿势的权重在 pose_w 里的起点
+    float* pose_w;                  // 每个姿势的每个选项一个 0..1 的进度
     float* group_order;             // 每条“组的绘制顺序”记录这一帧的顺序值
     mimus::u32* mesh_block;         // 每个网格属于哪条“组的绘制顺序”记录（序号 + 1；0 = 不属于）
     mimus::u8* mesh_glued;          // 这个网格有没有参与粘合
@@ -114,6 +120,10 @@ struct mimus_model {
     float look_x, look_y;
     float mouth_level, mouth_target, syllable_until, phrase_until, pause_until;
     float wind;
+    // 元音口型：每个元音一个弹簧（位置、速度）；宿主指定的元音和强度；自动说话时随机选的元音
+    float vowel_state[mimus::kVowels * 2];
+    mimus::u32 vowel_host, vowel_auto, has_vowel;
+    float vowel_level;
 
     // —— 动作与表情的状态 ——
     mimus::MotionLayer layers[mimus::kMotionLayers];

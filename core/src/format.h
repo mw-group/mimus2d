@@ -70,7 +70,9 @@ struct PhysRec {
 struct PhysIoRec { u32 param; float weight; u32 link; u32 flags; };
 
 // 自动行为：眨眼、呼吸、跟随、口型。各个数的含义见 docs/FORMAT.md。
-enum : u32 { kAutoBlink = 1, kAutoBreath = 2, kAutoLook = 3, kAutoLip = 4 };
+// 类型 5（1.6）：元音口型。a = 哪个元音（1 あ 2 い 3 う 4 え 5 お），b = 这个元音完全发出来时给参数加多少。
+enum : u32 { kAutoBlink = 1, kAutoBreath = 2, kAutoLook = 3, kAutoLip = 4, kAutoVowel = 5 };
+constexpr u32 kVowels = 5;
 struct AutoRec { u32 type; u32 param; float a, b, c, d; };
 
 // —— 动作与表情（1.3）——
@@ -112,6 +114,16 @@ constexpr u32 kGlueData = 3;
 struct ColorRec { u32 mesh, binding, keyform_first, reserved; };
 constexpr u32 kColorStride = 6;
 
+// —— 1.6 ——
+// 姿势切换：一组互斥的部件（组），同一时间只显示其中一个，切换时交叉淡化。
+// 比如“手臂放下”和“手臂举起”各画一套，或者正脸和侧脸。组的序号放在 U32P 里。
+// default_choice：一开始显示第几个，-1 = 都不显示。
+struct PoseRec { u32 name, group_first, group_count; i32 default_choice; float fade; };
+constexpr u32 kMaxPoseOptions = 32;
+// 材质：给网格指定一个着色器的名字和一组数。核心不解释，原样交给宿主去画（自定义着色器的入口）。
+// 网格通过 MeshRec 最后一个字段引用：0 = 没有，否则是材质序号 + 1。
+struct MaterialRec { u32 name, shader, param_first, param_count; };
+
 // —— 1.5 ——
 // 组的绘制顺序：有这条记录的组，它里面的网格作为一个整体参与排序（整体的位置 = 组的顺序值，可以随参数变），
 // 组内部再按各自的顺序值排。用来让“整条手臂”一起移到身体前面或后面。
@@ -125,13 +137,15 @@ struct UserRec { u32 kind, target, key, value; };
 struct MeshRec {
     u32 name; i32 parent; i32 group; u32 binding; u32 keyform_first; u32 vertex_count;
     u32 uv_first; u32 index_first; u32 index_count; u32 texture; u32 blend; u32 flags;
-    u32 mask_first; u32 mask_count; u32 multiply; u32 screen; u32 reserved;
+    u32 mask_first; u32 mask_count; u32 multiply; u32 screen; u32 material;   // material：0 = 没有，否则材质序号 + 1（1.6）
 };
 
 static_assert(sizeof(FileHeader) == 32, "FileHeader");
 static_assert(sizeof(MotionRec) == 36, "MotionRec");
 static_assert(sizeof(GlueRec) == 24, "GlueRec");
 static_assert(sizeof(GordRec) == 16, "GordRec");
+static_assert(sizeof(PoseRec) == 20, "PoseRec");
+static_assert(sizeof(MaterialRec) == 16, "MaterialRec");
 static_assert(sizeof(HitRec) == 8, "HitRec");
 static_assert(sizeof(UserRec) == 16, "UserRec");
 static_assert(sizeof(ColorRec) == 16, "ColorRec");

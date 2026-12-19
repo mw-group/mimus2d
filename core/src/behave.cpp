@@ -78,7 +78,7 @@ void tick_breath(mimus_model* m) {
 void tick_talk(mimus_model* m) {
     float t = m->clock;
     if (m->mouth_level >= 0) { m->mouth_target = m->mouth_level; return; }
-    if (!m->talking) { m->mouth_target = 0; m->phrase_until = 0; m->pause_until = 0; return; }
+    if (!m->talking) { m->mouth_target = 0; m->phrase_until = 0; m->pause_until = 0; m->vowel_auto = 0; return; }
     if (t >= m->pause_until && t >= m->phrase_until) {
         if (m->phrase_until > 0 && m->pause_until < m->phrase_until) {
             m->pause_until = t + rnd_range(m, 0.35f, 1.1f);
@@ -90,6 +90,7 @@ void tick_talk(mimus_model* m) {
     }
     if (t < m->phrase_until && t >= m->pause_until && t >= m->syllable_until) {
         m->mouth_target = rnd(m) < 0.22f ? rnd_range(m, 0, 0.12f) : rnd_range(m, 0.4f, 1.0f);
+        m->vowel_auto = 1 + (u32)(rnd(m) * 4.999f);      // 每个音节随机换一个元音
         m->syllable_until = t + rnd_range(m, 0.09f, 0.19f);
     }
 }
@@ -103,10 +104,22 @@ void tick_springs(mimus_model* m) {
             spring(st, target, a.c > 0.1f ? a.c : 8.0f, a.d > 0.05f ? a.d : 1.0f);
         } else if (a.type == kAutoLip) {
             float target = (m->auto_flags & MIMUS_AUTO_LIP) ? m->mouth_target : 0;
+            // 模型有元音口型、而且正在按元音说话时，开合由元音口型负责，这里不再重复张嘴
+            if (m->has_vowel && (m->vowel_host || m->vowel_auto)) target = 0;
             spring(st, target, a.b > 0.1f ? a.b : 46.0f, 0.85f);
             if (st[0] < 0) st[0] = 0;
         }
     }
+}
+
+// 元音口型：正在发的那个元音的弹簧朝它的强度走，其余的回到 0
+void tick_vowels(mimus_model* m) {
+    if (!m->has_vowel) return;
+    u32 cur = m->vowel_host ? m->vowel_host : m->vowel_auto;
+    float level = m->vowel_host ? m->vowel_level : m->mouth_target;
+    if (!(m->auto_flags & MIMUS_AUTO_LIP)) cur = 0;
+    for (u32 v = 0; v < kVowels; v++)
+        spring(m->vowel_state + v * 2, cur == v + 1 ? level : 0, 38.0f, 0.9f);
 }
 
 float anchor_of(const mimus_model* m, const PhysRec& r) {
@@ -186,6 +199,8 @@ void behave_init(mimus_model* m) {
     m->blink_value = 1;
     m->blink_start = -1;
     m->mouth_level = -1;
+    for (u32 i = 0; i < m->autos.count; i++)
+        if (m->autos[i].type == kAutoVowel) m->has_vowel = 1;
 }
 
 void compose(mimus_model* m, bool with_physics) {
@@ -212,6 +227,7 @@ void compose(mimus_model* m, bool with_physics) {
     for (u32 i = 0; i < m->autos.count; i++) {
         const AutoRec& a = m->autos[i];
         if (a.type == kAutoLip) f[a.param] += a.a * m->auto_state[i * 2];
+        else if (a.type == kAutoVowel) f[a.param] += a.b * m->vowel_state[((u32)a.a - 1) * 2];
     }
 }
 
@@ -233,6 +249,7 @@ void advance(mimus_model* m, float dt) {
         tick_breath(m);
         tick_talk(m);
         tick_springs(m);
+        tick_vowels(m);
     }
 
     // 物理的输入取“眨眼、呼吸、跟随都算完之后”的参数值

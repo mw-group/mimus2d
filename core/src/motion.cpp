@@ -180,6 +180,12 @@ void motion_init(mimus_model* m) {
         L.speed = 1;
     }
     for (u32 i = 0; i < kExprSlots; i++) m->expr_slots[i].expr = -1;
+    for (u32 i = 0; i < m->poses.count; i++) {       // 姿势：一开始直接是默认的那个，不做淡入
+        const PoseRec& p = m->poses[i];
+        m->pose_choice[i] = p.default_choice;
+        m->pose_rate[i] = p.fade > 1e-4f ? 1 / p.fade : 1e4f;
+        for (u32 k = 0; k < p.group_count; k++) m->pose_w[m->pose_w_first[i] + k] = (i32)k == p.default_choice ? 1.0f : 0.0f;
+    }
     m->fired_count = 0;
     m->model_opacity = 1;
     for (u32 i = 0; i < m->groups.count; i++) m->group_final[i] = m->group_opacity[i];
@@ -210,6 +216,14 @@ void motion_tick(mimus_model* m, float h) {
             } else if (L.idle >= 0) {
                 start(m, &L, L.idle, MIMUS_PRIORITY_IDLE, false);
             }
+        }
+    }
+    for (u32 i = 0; i < m->poses.count; i++) {
+        float* w = m->pose_w + m->pose_w_first[i];
+        float step = m->pose_rate[i] * h;
+        for (u32 k = 0; k < m->poses[i].group_count; k++) {
+            if ((i32)k == m->pose_choice[i]) { w[k] += step; if (w[k] > 1) w[k] = 1; }
+            else { w[k] -= step; if (!(w[k] > 0)) w[k] = 0; }
         }
     }
     for (u32 i = 0; i < kExprSlots; i++) {
@@ -248,6 +262,12 @@ void motion_apply(mimus_model* m, float* f) {
         }
     }
     m->model_opacity = clamp01(alpha);
+    // 姿势切换：每个选项的组再乘上它自己的淡入淡出进度
+    for (u32 i = 0; i < m->poses.count; i++) {
+        const PoseRec& p = m->poses[i];
+        for (u32 k = 0; k < p.group_count; k++)
+            m->group_final[m->u32s[p.group_first + k]] *= ease(m->pose_w[m->pose_w_first[i] + k]);
+    }
     for (u32 i = 0; i < kExprSlots; i++) {
         const ExprEntry& e = m->expr_slots[i];
         if (e.expr < 0) continue;
