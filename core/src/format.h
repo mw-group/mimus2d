@@ -22,6 +22,7 @@ constexpr u32 kMaxAxes = 6;
 constexpr u32 kMaxCorners = 1u << kMaxAxes;
 constexpr u32 kMaxKeyforms = 1u << 16;
 constexpr u32 kMaxLattice = 64;
+constexpr u32 kMaxLinks = 8;
 
 struct FileHeader {
     u32 magic;
@@ -50,6 +51,21 @@ struct DeformerRec {
 // 记录按 (kind, target) 从小到大排列。
 struct AddRec { u32 kind, target, binding, keyform_first; };
 
+// 物理：一条摆锤链。锚点被输入参数带着左右移动，链上的质点因为惯性落在后面，
+// 再被重力拉回来；各节的偏移写回输出参数。
+struct PhysRec {
+    u32 name; u32 link_count; float link_length, gravity, damping, wind;
+    u32 in_first, in_count, out_first, out_count;
+};
+// 输入：weight = 参数从默认值走到头时锚点移动多少（和 link_length 同一单位）。
+// 输出：weight = 该节甩到水平时给参数加多少；link = 第几节（0 起）；
+//       flags 位 0 = 取“相对上一节多弯了多少”而不是相对锚点的偏移。
+struct PhysIoRec { u32 param; float weight; u32 link; u32 flags; };
+
+// 自动行为：眨眼、呼吸、跟随、口型。各个数的含义见 docs/FORMAT.md。
+enum : u32 { kAutoBlink = 1, kAutoBreath = 2, kAutoLook = 3, kAutoLip = 4 };
+struct AutoRec { u32 type; u32 param; float a, b, c, d; };
+
 struct MeshRec {
     u32 name; i32 parent; i32 group; u32 binding; u32 keyform_first; u32 vertex_count;
     u32 uv_first; u32 index_first; u32 index_count; u32 texture; u32 blend; u32 flags;
@@ -58,6 +74,9 @@ struct MeshRec {
 
 static_assert(sizeof(FileHeader) == 32, "FileHeader");
 static_assert(sizeof(AddRec) == 16, "AddRec");
+static_assert(sizeof(PhysRec) == 40, "PhysRec");
+static_assert(sizeof(PhysIoRec) == 16, "PhysIoRec");
+static_assert(sizeof(AutoRec) == 24, "AutoRec");
 static_assert(sizeof(ChunkEntry) == 12, "ChunkEntry");
 static_assert(sizeof(InfoRec) == 24, "InfoRec");
 static_assert(sizeof(ParamRec) == 20, "ParamRec");

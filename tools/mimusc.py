@@ -29,6 +29,19 @@ JSON 字段：
 
 "axes" 可以省略（= 只有一个关键形状）。关键形状的排列：第 0 根轴变化最快。
 
+物理和自动行为（顶层字段，都可以省略）：
+  "physics": [{"id": "hairLongL", "links": 2, "length": 100, "period": 1.3, "damping": 1.5, "wind": 1,
+               "inputs":  [{"param": "HeadX", "weight": 40}],
+               "outputs": [{"param": "HairLongL", "link": 1, "scale": 1},
+                           {"param": "HairLongL2", "link": 2, "scale": 1, "relative": true}]}]
+    一条摆锤链。inputs：参数走到头时把链的上端带着移动多少（和 length 同一单位）。
+    period：这条链自己来回晃一次的秒数（越大越慢、越“重”）。damping：越大停得越快。
+    outputs：第几节的偏移写回哪个参数；relative = 取比上一节多弯了多少。
+  "auto": [{"type": "blink", "param": "EyeOpenL", "min": 2.2, "max": 5.5, "double": 0.18},
+           {"type": "breath", "param": "Breath", "amount": 1, "period": 3.7},
+           {"type": "look", "param": "EyeBallX", "x": 1, "y": 0, "speed": 24, "damping": 0.95},
+           {"type": "lip", "param": "MouthOpen", "gain": 1, "speed": 46}]
+
 叠加式关键形状（网格和变形器都可以有）：
   "adds": [{"axes": [{"param": "HeadX", "keys": [-1, 0, 1]}],
             "keyforms": [{"points": [每个顶点的偏移 dx, dy, ...]}, ...]}]
@@ -36,6 +49,7 @@ JSON 字段：
   对象先按自己的 "keyforms" 混合出形状，再把每一组叠加的混合结果加上去。
 """
 import json
+import math
 import struct
 import sys
 
@@ -277,6 +291,55 @@ def compile_model(src):
                             rgba(m.get("multiply"), [255, 255, 255, 255]),
                             rgba(m.get("screen"), [0, 0, 0, 0]), 0)
 
+    def param_of(name, owner):
+        if name not in param_index:
+            raise CompileError(f"{owner}: 没有参数 {name}")
+        return param_index[name]
+
+    # 物理：摆锤链
+    phys, phys_io = bytearray(), []
+    for r in src.get("physics", []):
+        rid = r["id"]
+        links = int(r.get("links", 1))
+        if not 1 <= links <= 8:
+            raise CompileError(f"物理 {rid}: 节数必须在 1..8")
+        length = float(r.get("length", 100))
+        period = float(r.get("period", 1.0))
+        if length <= 0 or period <= 0:
+            raise CompileError(f"物理 {rid}: length 和 period 必须大于 0")
+        # 单摆来回一次的时间 = 2π·√(长度/重力)，反过来由想要的时间算出重力
+        gravity = (2 * math.pi / period) ** 2 * length
+        in_first = len(phys_io)
+        for i in r.get("inputs", []):
+            phys_io.append((param_of(i["param"], f"物理 {rid}"), float(i["weight"]), 0, 0))
+        out_first = len(phys_io)
+        for o in r.get("outputs", []):
+            link = int(o.get("link", links))
+            if not 1 <= link <= links:
+                raise CompileError(f"物理 {rid}: 输出的 link 必须在 1..{links}")
+            phys_io.append((param_of(o["param"], f"物理 {rid}"), float(o.get("scale", 1)), link - 1,
+                            1 if o.get("relative") else 0))
+        phys += struct.pack("<IIffffIIII", b.string(rid), links, length, gravity, float(r.get("damping", 1.0)),
+                            float(r.get("wind", 0)), in_first, out_first - in_first, out_first,
+                            len(phys_io) - out_first)
+
+    # 自动行为
+    auto = bytearray()
+    for a in src.get("auto", []):
+        t = a["type"]
+        p = param_of(a["param"], f"自动行为 {t}")
+        if t == "blink":      # 间隔的最短、最长秒数；连眨两下的概率
+            vals = (1, a.get("min", 2.2), a.get("max", 5.5), a.get("double", 0.18), 0)
+        elif t == "breath":   # 吸满时给参数加多少；一口气的秒数
+            vals = (2, a.get("amount", 1), a.get("period", 3.7), 0, 0)
+        elif t == "look":     # 目标点的 x、y 各乘多少加到参数上；追的快慢；阻尼
+            vals = (3, a.get("x", 0), a.get("y", 0), a.get("speed", 8), a.get("damping", 1))
+        elif t == "lip":      # 嘴全开时给参数加多少；开合的快慢
+            vals = (4, a.get("gain", 1), a.get("speed", 46), 0, 0)
+        else:
+            raise CompileError(f"未知的自动行为类型 {t}")
+        auto += struct.pack("<IIffff", vals[0], p, *[float(v) for v in vals[1:]])
+
     info = struct.pack("<fffffI", float(canvas.get("width", 0)), float(canvas.get("height", 0)),
                        float(origin[0]), float(origin[1]), float(canvas.get("ppu", 1)),
                        int(src.get("textures", 1)))
@@ -290,6 +353,9 @@ def compile_model(src):
         ("DEFM", bytes(defm)),
         ("MESH", bytes(mesh)),
         ("ADDK", b"".join(struct.pack("<IIII", *x) for x in sorted(adds, key=lambda x: (x[0], x[1])))),
+        ("PHYS", bytes(phys)),
+        ("PHIO", b"".join(struct.pack("<IfII", *x) for x in phys_io)),
+        ("AUTO", bytes(auto)),
         ("F32P", struct.pack(f"<{len(b.f32)}f", *b.f32)),
         ("U16P", struct.pack(f"<{len(b.u16)}H", *b.u16)),
         ("U32P", struct.pack(f"<{len(b.u32)}I", *b.u32)),
@@ -305,7 +371,7 @@ def compile_model(src):
     while (header_size + len(body)) % 4:
         body += b"\0"
     total = header_size + len(body)
-    header = b"MIM2" + struct.pack("<HHIII", 1, 1, total, len(chunks), 0) + b"\0" * 12
+    header = b"MIM2" + struct.pack("<HHIII", 1, 2, total, len(chunks), 0) + b"\0" * 12
     return header + bytes(directory) + bytes(body)
 
 

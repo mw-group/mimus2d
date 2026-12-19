@@ -95,6 +95,30 @@ MIMUS_API float*      mimus_group_opacities(mimus_model* m);
 /* 每帧调用一次 */
 MIMUS_API void mimus_update(mimus_model* m);
 
+/* 自动行为与物理（模型文件里带了相应的数据才有效果）
+ *
+ * 每帧的用法： 写参数 → mimus_advance(m, 距上一帧的秒数) → mimus_update(m) → 读结果去画。
+ * 不调用 mimus_advance 的话，核心完全按宿主写的参数值算，和以前一样。
+ *
+ * 各项的合成顺序是固定的：
+ *   宿主写的值 → 眨眼（相乘）→ 呼吸（相加）→ 跟随（相加）→ 物理（相加，输入取前面几步的结果）→ 口型（相加）
+ * 最后夹到参数的范围内。
+ *
+ * 内部按固定的 1/120 秒小步走，所以帧率高低不影响结果。 */
+enum {
+    MIMUS_AUTO_BLINK = 1, MIMUS_AUTO_BREATH = 2, MIMUS_AUTO_LOOK = 4,
+    MIMUS_AUTO_PHYSICS = 8, MIMUS_AUTO_LIP = 16, MIMUS_AUTO_ALL = 31
+};
+MIMUS_API void mimus_advance(mimus_model* m, float dt);
+MIMUS_API void mimus_set_auto(mimus_model* m, uint32_t flags);     /* 默认全开 */
+MIMUS_API void mimus_set_look(mimus_model* m, float x, float y);   /* 看向哪里，-1..1；x 右为正，y 下为正 */
+MIMUS_API void mimus_set_talking(mimus_model* m, uint32_t on);     /* 没有语音时：按说话的节奏自动开合嘴 */
+MIMUS_API void mimus_set_mouth(mimus_model* m, float level);       /* 有语音时：直接给音量 0..1；负数 = 不用音量 */
+MIMUS_API void mimus_set_wind(mimus_model* m, float x);            /* 横向的风，正 = 吹向画面右 */
+MIMUS_API void mimus_seed(mimus_model* m, uint32_t seed);          /* 眨眼等随机行为的种子 */
+/* 合成之后、真正使用的参数值（只读，长度 = 参数个数），在 mimus_update 之后有效 */
+MIMUS_API const float* mimus_param_final(const mimus_model* m);
+
 /* 网格（不变的部分） */
 MIMUS_API uint32_t        mimus_mesh_count(const mimus_model* m);
 MIMUS_API const char*     mimus_mesh_name(const mimus_model* m, uint32_t i);

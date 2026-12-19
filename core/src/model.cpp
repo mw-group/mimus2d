@@ -74,6 +74,9 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
         !get_chunk(data, h, fourcc('D', 'E', 'F', 'M'), &m->deformers) ||
         !get_chunk(data, h, fourcc('M', 'E', 'S', 'H'), &m->meshes) ||
         !get_chunk(data, h, fourcc('A', 'D', 'D', 'K'), &m->adds) ||
+        !get_chunk(data, h, fourcc('P', 'H', 'Y', 'S'), &m->phys) ||
+        !get_chunk(data, h, fourcc('P', 'H', 'I', 'O'), &m->phys_io) ||
+        !get_chunk(data, h, fourcc('A', 'U', 'T', 'O'), &m->autos) ||
         !get_chunk(data, h, fourcc('F', '3', '2', 'P'), &m->f32) ||
         !get_chunk(data, h, fourcc('U', '1', '6', 'P'), &m->u16s) ||
         !get_chunk(data, h, fourcc('U', '3', '2', 'P'), &m->u32s))
@@ -165,6 +168,25 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
             if (b.kind > a.kind || (b.kind == a.kind && b.target > a.target)) return MIMUS_ERR_BINDING;
         }
     }
+    for (u32 i = 0; i < m->phys_io.count; i++)
+        if (m->phys_io[i].param >= m->params.count) return MIMUS_ERR_PARAM;
+    for (u32 i = 0; i < m->phys.count; i++) {
+        const PhysRec& r = m->phys[i];
+        if (!name_ok(*m, r.name)) return MIMUS_ERR_STRING;
+        if (r.link_count < 1 || r.link_count > kMaxLinks) return MIMUS_ERR_PARAM;
+        // 用“落在范围内”的写法同时挡住 NaN 和无穷大
+        if (!(r.link_length > 1e-3f && r.link_length < 1e6f)) return MIMUS_ERR_PARAM;
+        if (!(r.gravity >= 0 && r.gravity < 1e9f) || !(r.damping >= 0 && r.damping < 1e3f)) return MIMUS_ERR_PARAM;
+        if (!(r.wind > -1e6f && r.wind < 1e6f)) return MIMUS_ERR_PARAM;
+        if (!range_ok(r.in_first, r.in_count, m->phys_io.count) ||
+            !range_ok(r.out_first, r.out_count, m->phys_io.count)) return MIMUS_ERR_PARAM;
+        for (u32 k = 0; k < r.out_count; k++)
+            if (m->phys_io[r.out_first + k].link >= r.link_count) return MIMUS_ERR_PARAM;
+    }
+    for (u32 i = 0; i < m->autos.count; i++) {
+        const AutoRec& a = m->autos[i];
+        if (a.type < kAutoBlink || a.type > kAutoLip || a.param >= m->params.count) return MIMUS_ERR_PARAM;
+    }
     return MIMUS_OK;
 }
 
@@ -188,6 +210,7 @@ u64 layout(mimus_model* m, void* memory) {
 
     m->param_values = ar.take<float>(m->params.count);
     m->param_prev = ar.take<float>(m->params.count);
+    m->param_final = ar.take<float>(m->params.count);
     m->group_opacity = ar.take<float>(m->groups.count);
     m->group_effective = ar.take<float>(m->groups.count);
 
@@ -242,6 +265,17 @@ u64 layout(mimus_model* m, void* memory) {
         m->def_add_first[m->deformers.count] = k;
     }
 
+    m->auto_state = ar.take<float>((u64)m->autos.count * 2);
+    m->io_value = ar.take<float>(m->phys_io.count);
+    m->phys_part_first = ar.take<u32>(m->phys.count);
+    u64 parts = 0;
+    for (u32 i = 0; i < m->phys.count; i++) {
+        if (memory) m->phys_part_first[i] = (u32)parts;
+        parts += (u64)m->phys[i].link_count * 4;
+    }
+    m->phys_part = ar.take<float>(parts);
+    m->phys_anchor = ar.take<float>((u64)m->phys.count * 2);
+
     // 起点用 u32 存，超过就不支持
     if (corners > 0xFFFFFFFFull || state > 0xFFFFFFFFull || floats > 0xFFFFFFFFull) return 0;
     return (ar.used + 7) & ~7ull;
@@ -291,6 +325,7 @@ mimus_model* mimus_model_init(const void* data, uint32_t size, void* memory, uin
     for (u32 i = 0; i < m->params.count; i++) m->param_values[i] = m->params[i].def;
     for (u32 i = 0; i < m->groups.count; i++) m->group_opacity[i] = m->groups[i].opacity;
     for (u32 i = 0; i < m->meshes.count; i++) m->render_order[i] = i;
+    mimus::behave_init(m);
     mimus::update(m);
     return m;
 }
@@ -327,6 +362,18 @@ int32_t mimus_group_find(const mimus_model* m, const char* name) {
 float* mimus_group_opacities(mimus_model* m) { return m->group_opacity; }
 
 void mimus_update(mimus_model* m) { mimus::update(m); }
+
+void mimus_advance(mimus_model* m, float dt) { mimus::advance(m, dt); }
+void mimus_set_auto(mimus_model* m, uint32_t flags) { m->auto_flags = flags; }
+void mimus_set_look(mimus_model* m, float x, float y) {
+    m->look_x = !(x >= -1) ? -1 : (x > 1 ? 1 : x);
+    m->look_y = !(y >= -1) ? -1 : (y > 1 ? 1 : y);
+}
+void mimus_set_talking(mimus_model* m, uint32_t on) { m->talking = on ? 1 : 0; }
+void mimus_set_mouth(mimus_model* m, float level) { m->mouth_level = !(level >= 0) ? -1 : (level > 1 ? 1 : level); }
+void mimus_set_wind(mimus_model* m, float x) { m->wind = !(x > -1e3f && x < 1e3f) ? 0 : x; }
+void mimus_seed(mimus_model* m, uint32_t seed) { m->rng = seed ? seed : 1; }
+const float* mimus_param_final(const mimus_model* m) { return m->param_final; }
 
 uint32_t mimus_mesh_count(const mimus_model* m) { return m->meshes.count; }
 

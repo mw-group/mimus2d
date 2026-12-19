@@ -74,6 +74,31 @@ def basic():
     }
 
 
+def behave():
+    """物理和自动行为的测试模型：没有图形上的意义，只看参数值。"""
+    tri_m = {"id": "m", "uvs": TRI_UV, "indices": TRI_IDX, "keyforms": [{"points": [0, 0, 1, 0, 0, 1]}]}
+    return {
+        "canvas": {"width": 100, "height": 100}, "textures": 1,
+        "params": [{"id": n, "min": lo, "max": hi, "default": d} for n, lo, hi, d in [
+            ("In", -1, 1, 0), ("Out1", -2, 2, 0), ("Out2", -2, 2, 0),
+            ("Eye", 0, 1, 1), ("Breath", 0, 1, 0), ("GazeFast", -1, 1, 0), ("GazeSlow", -1, 1, 0),
+            ("Mouth", 0, 1, 0)]],
+        "meshes": [tri_m],
+        "physics": [{"id": "chain", "links": 2, "length": 100, "period": 1.0, "damping": 1.5,
+                     "inputs": [{"param": "In", "weight": 60}],
+                     "outputs": [{"param": "Out1", "link": 1, "scale": 1},
+                                 {"param": "Out2", "link": 2, "scale": 1, "relative": True}]}],
+        "auto": [{"type": "blink", "param": "Eye", "min": 1.0, "max": 2.0, "double": 0.2},
+                 {"type": "breath", "param": "Breath", "amount": 1, "period": 4.0},
+                 {"type": "look", "param": "GazeFast", "x": 1, "speed": 24, "damping": 1},
+                 {"type": "look", "param": "GazeSlow", "x": 0.5, "y": 0.5, "speed": 4, "damping": 1},
+                 {"type": "lip", "param": "Mouth", "gain": 1, "speed": 46}],
+    }
+
+
 if __name__ == "__main__":
     with open(sys.argv[1], "w", encoding="utf-8") as f:
         json.dump(basic(), f, indent=1)
+    if len(sys.argv) > 2:
+        with open(sys.argv[2], "w", encoding="utf-8") as f:
+            json.dump(behave(), f, indent=1)

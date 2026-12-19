@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build
 
-CORE="core/src/model.cpp core/src/eval.cpp core/src/seal.cpp core/src/crypto.cpp"
+CORE="core/src/model.cpp core/src/eval.cpp core/src/behave.cpp core/src/seal.cpp core/src/crypto.cpp"
 STRICT="-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti"
 KEY="${MIMUS_KEY:-keys/dev.key}"
 
@@ -15,8 +15,9 @@ python3 tools/gen_key_inc.py "$KEY" build/mimus_key.inc
 KEYED="-DMIMUS_HAVE_KEY -Ibuild"
 
 echo "== 编译测试模型"
-python3 tests/make_models.py build/basic.json
+python3 tests/make_models.py build/basic.json build/behave.json
 python3 tools/mimusc.py build/basic.json build/basic.mimus
+python3 tools/mimusc.py build/behave.json build/behave.mimus
 python3 demo/make_placeholder.py build/placeholder.json build/placeholder.png
 python3 tools/mimus_seal.py "$KEY" model build/basic.mimus build/basic.sealed
 python3 tools/mimus_seal.py "$KEY" texture build/placeholder.png build/placeholder.png.sealed
@@ -26,6 +27,8 @@ echo "== 原生测试（AddressSanitizer + UBSan）"
 SAN="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined"
 ${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_core.cpp -o build/test_core
 ./build/test_core build/basic.mimus build/basic.sealed build/placeholder.png build/placeholder.png.sealed
+${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_behave.cpp -o build/test_behave
+./build/test_behave build/behave.mimus
 ${SAN_CXX:-g++} $STRICT $SAN $KEYED -DMIMUS_SEALED_ONLY $CORE tests/test_core.cpp -o build/test_core_sealed
 ./build/test_core_sealed build/basic.mimus build/basic.sealed build/placeholder.png build/placeholder.png.sealed
 

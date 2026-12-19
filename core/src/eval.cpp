@@ -16,7 +16,7 @@ void eval_binding(mimus_model* m, u32 bi) {
         const AxisRec& ax = m->axes[b.axis_first + a];
         const ParamRec& p = m->params[ax.param];
         const float* keys = m->f32.ptr + ax.key_first;
-        float v = m->param_values[ax.param];
+        float v = m->param_final[ax.param];
         if (!(v >= p.min)) v = p.min;   // NaN 也落到这里
         if (v > p.max) v = p.max;
         u32 i = 0;
@@ -213,6 +213,9 @@ void sort_render_order(mimus_model* m) {
 void update(mimus_model* m) {
     bool all = m->first_update != 0;
 
+    // 0. 宿主的参数值 + 自动行为 + 物理 → 这一帧真正使用的参数值
+    compose(m, true);
+
     // 1. 哪些参数变了 → 哪些绑定要重算
     for (u32 i = 0; i < m->binds.count; i++) {
         const BindRec& b = m->binds[i];
@@ -220,12 +223,12 @@ void update(mimus_model* m) {
         for (u32 a = 0; a < b.axis_count && !dirty; a++) {
             u32 p = m->axes[b.axis_first + a].param;
             // 用 != 比较：NaN 每帧都算“变了”，不会卡住
-            dirty = m->param_values[p] != m->param_prev[p];
+            dirty = m->param_final[p] != m->param_prev[p];
         }
         m->bind_dirty[i] = dirty;
         if (dirty) eval_binding(m, i);
     }
-    for (u32 i = 0; i < m->params.count; i++) m->param_prev[i] = m->param_values[i];
+    for (u32 i = 0; i < m->params.count; i++) m->param_prev[i] = m->param_final[i];
 
     // 2. 变形器（父在前）
     for (u32 i = 0; i < m->deformers.count; i++) {
