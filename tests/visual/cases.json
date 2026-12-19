@@ -1,0 +1,21 @@
+[
+  {"name": "bust_default", "kind": "bust"},
+  {"name": "bust_turn_left", "kind": "bust", "pose": {"HeadX": "min", "EyeBallX": "min"}},
+  {"name": "bust_turn_right_up", "kind": "bust", "pose": {"HeadX": "max", "HeadY": "min", "BodyX": "max"}},
+  {"name": "bust_tilt_down", "kind": "bust", "pose": {"HeadZ": "max", "HeadY": "max"}},
+  {"name": "bust_eyes_closed_mouth_open", "kind": "bust", "pose": {"EyeOpenL": 0, "EyeOpenR": 0, "MouthOpen": 1}},
+  {"name": "bust_happy", "kind": "bust", "expr": "happy"},
+  {"name": "bust_angry", "kind": "bust", "expr": "angry"},
+  {"name": "bust_surprised", "kind": "bust", "expr": "surprised"},
+  {"name": "bust_shy", "kind": "bust", "expr": "shy"},
+  {"name": "bust_face_close", "kind": "bust", "expr": "sleepy", "face": 3.2},
+  {"name": "full_default", "kind": "full"},
+  {"name": "full_arms_out", "kind": "full", "pose": {"ArmL": "max", "ElbowL": "max", "WristL": "max", "ArmR": "max", "ElbowR": "max", "WristR": "max"}},
+  {"name": "full_arms_in", "kind": "full", "pose": {"ArmL": "min", "ElbowL": "min", "WristL": "min", "ArmR": "min", "ElbowR": "min", "WristR": "min"}},
+  {"name": "full_legs", "kind": "full", "pose": {"LiftL": "max", "ThighL": "max", "KneeL": "max", "ThighR": "max", "KneeR": "min", "AnkleR": "max"}},
+  {"name": "full_turn", "kind": "full", "pose": {"HeadX": "max", "BodyX": "max", "BodyZ": "max"}, "expr": "happy"},
+  {"name": "full_hip_close", "kind": "full", "pose": {"LiftL": "max", "ThighL": "max", "ThighR": "min"}, "zoom": [1024, 1010, 3.2]},
+  {"name": "full_knee_close", "kind": "full", "pose": {"ThighL": "max", "KneeL": "max", "KneeR": "min"}, "zoom": [1024, 1340, 3.0]},
+  {"name": "full_elbow_L_close", "kind": "full", "pose": {"ArmL": "max", "ElbowL": "max", "WristL": "max", "ArmR": "max", "ElbowR": "max", "WristR": "max"}, "zoom": [800, 800, 3.0]},
+  {"name": "full_elbow_R_close", "kind": "full", "pose": {"ArmL": "max", "ElbowL": "max", "WristL": "max", "ArmR": "max", "ElbowR": "max", "WristR": "max"}, "zoom": [1250, 800, 3.0]}
+]

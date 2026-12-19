@@ -58,7 +58,9 @@ clang++ $STRICT $WASM $KEYED $CORE core/src/wasm_rt.cpp -o build/mimus2d_core.wa
 # 发布版：只接受封装的模型，导出名换成无含义的短名字
 clang++ $STRICT $WASM $KEYED -DMIMUS_SEALED_ONLY $CORE core/src/wasm_rt.cpp -o build/mimus2d_core_release_named.wasm
 python3 tools/wasm_rename_exports.py build/mimus2d_core_release_named.wasm build/mimus2d_core_release.wasm build/export_map.json
-echo "   开发版 $(wc -c < build/mimus2d_core.wasm) 字节，发布版 $(wc -c < build/mimus2d_core_release.wasm) 字节"
+# SIMD 版：同样的源码，让编译器一次算 4 个数。老浏览器（2023 年以前的 Safari 等）不认识，所以单独一个文件，默认不用
+clang++ $STRICT $WASM -msimd128 $KEYED $CORE core/src/wasm_rt.cpp -o build/mimus2d_core_simd.wasm
+echo "   开发版 $(wc -c < build/mimus2d_core.wasm) 字节，发布版 $(wc -c < build/mimus2d_core_release.wasm) 字节，SIMD 版 $(wc -c < build/mimus2d_core_simd.wasm) 字节"
 
 echo "== 原生与 WASM 对比"
 clang++ $STRICT -O2 $KEYED $CORE tests/dump.cpp -o build/dump
@@ -74,6 +76,13 @@ python3 tests/compare.py build/dump_native_extra.txt build/dump_wasm_extra.txt
 ./build/dump build/v15.mimus > build/dump_native_v15.txt
 node tests/wasm_dump.mjs build/mimus2d_core.wasm build/v15.mimus > build/dump_wasm_v15.txt
 python3 tests/compare.py build/dump_native_v15.txt build/dump_wasm_v15.txt
+for t in basic motion extra v15; do
+  node tests/wasm_dump.mjs build/mimus2d_core_simd.wasm build/$t.mimus > build/dump_simd_$t.txt
+done
+python3 tests/compare.py build/dump_native.txt build/dump_simd_basic.txt
+python3 tests/compare.py build/dump_native_motion.txt build/dump_simd_motion.txt
+python3 tests/compare.py build/dump_native_extra.txt build/dump_simd_extra.txt
+python3 tests/compare.py build/dump_native_v15.txt build/dump_simd_v15.txt
 
 
 
@@ -99,5 +108,32 @@ fi
 if [ -d web/node_modules ] && [ -f "$MORPHE_ASSETS/morphe-bust-v04/layers.json" ]; then
   echo "== Morphe v04 测试页（含 v03 对比）"
   python3 web/build_morphe_v04.py "$MORPHE_ASSETS"
+fi
+if [ -f build/morphe_v04_bust.mimus ] && [ -f build/morphe_v04_full.mimus ]; then
+  REAL="build/morphe_v04_bust.mimus build/morphe_v04_full.mimus"
+  echo "== 真实模型测试（Morphe v04，AddressSanitizer + UBSan）"
+  ${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_real.cpp -o build/test_real
+  ./build/test_real $REAL
+  # 规模更大的一档：把全身模型的网格复制成 4 份（240 个网格、一万多个顶点）
+  python3 tests/make_big.py build/morphe_v04_full.json build/big.json 4
+  python3 tools/mimusc.py build/big.json build/big.mimus > /dev/null
+  ./build/test_real build/big.mimus
+  for k in bust full; do
+    ./build/dump build/morphe_v04_$k.mimus > build/dump_native_real_$k.txt
+    node tests/wasm_dump.mjs build/mimus2d_core.wasm build/morphe_v04_$k.mimus > build/dump_wasm_real_$k.txt
+    python3 tests/compare.py build/dump_native_real_$k.txt build/dump_wasm_real_$k.txt
+    node tests/wasm_dump.mjs build/mimus2d_core_simd.wasm build/morphe_v04_$k.mimus > build/dump_simd_real_$k.txt
+    python3 tests/compare.py build/dump_native_real_$k.txt build/dump_simd_real_$k.txt
+  done
+  echo "== 性能基准"
+  clang++ $STRICT -O2 $KEYED $CORE tests/bench.cpp -o build/bench
+  python3 tests/bench_report.py $REAL build/big.mimus
+  if [ -f web/morphe_v04.html ] && [ -d tests/visual/ref ] && python3 -c "import playwright, PIL" 2>/dev/null \
+     && { [ -x /usr/bin/google-chrome ] || [ -x /usr/bin/chromium ] || [ -x /usr/bin/chromium-browser ]; }; then
+    echo "== 画面回归测试"
+    python3 tests/visual_test.py
+  else
+    echo "== 跳过画面回归测试（需要 Chrome、playwright 和已生成的 morphe_v04.html）"
+  fi
 fi
 echo "== 全部通过"
