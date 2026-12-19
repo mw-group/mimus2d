@@ -32,6 +32,7 @@ LAYERS = meta["layers"]
 BY_ID = {l["id"]: l for l in LAYERS}
 import os
 SIDE_DEPTH = float(os.environ.get("MORPHE_SIDE_DEPTH", "0.06"))   # 测试用：可以临时换别的深度对比
+EAR_DEPTH = float(os.environ.get("MORPHE_EAR_DEPTH", "-0.08"))
 ATLAS_SIZE = 4096 if kind == "bust" else 2048
 atlas_img, ATLAS = pack_atlas(LAYERS, src, ATLAS_SIZE)
 
@@ -42,8 +43,9 @@ R = head.r
 
 # —— 每类图层的前后位置：(相对头部半径的深度, 是否贴着头的曲面) ——
 DEPTH = [
-    # 耳朵只比脸的侧缘略靠后：设得太靠后的话，抬头低头时耳朵会和脸错开一大截
-    ("hair_back", -0.38, False), ("hair_long_", -0.26, False), ("ear_", -0.06, False),
+    # 耳朵贴着头的曲面、比脸略靠后：这样转头时它跟着脸的侧缘一起走。
+    # 以前按“平的、固定深度”算，转到头时耳朵比脸的侧缘少走约 100 像素（半身），整只耳朵连耳根都露出来
+    ("hair_back", -0.38, False), ("hair_long_", -0.26, False), ("ear_", EAR_DEPTH, True),
     ("face", 0.0, True),
     ("eye_", 0.023, True), ("eyelid_", 0.03, True), ("brow_", 0.04, True),
     ("nose", 0.115, True), ("mouth_", 0.03, True), ("shadow_hair_on_face", 0.015, True),
