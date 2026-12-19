@@ -43,14 +43,28 @@ enum {
     MIMUS_ERR_GROUP = 8,
     MIMUS_ERR_BINDING = 9,
     MIMUS_ERR_DEFORMER = 10,
-    MIMUS_ERR_MESH = 11
+    MIMUS_ERR_MESH = 11,
+    MIMUS_ERR_SEAL = 12        /* 封装文件没有先解封、校验失败，或这个构建只接受封装文件 */
 };
+
+enum { MIMUS_KIND_MODEL = 1, MIMUS_KIND_TEXTURE = 2 };
+#define MIMUS_SEAL_HEADER 32
 
 enum { MIMUS_BLEND_NORMAL = 0, MIMUS_BLEND_ADD = 1, MIMUS_BLEND_MULTIPLY = 2 };
 enum { MIMUS_MESH_MASK_INVERTED = 1 };
 
 /* 版本号：major<<16 | minor<<8 | patch */
 MIMUS_API uint32_t mimus_version(void);
+
+/* 封装文件（加密 + 完整性校验，见 docs/SECURITY.md）
+ *
+ * mimus_unseal：校验并原地解密一个封装文件。data 必须可写、4 字节对齐。
+ *   成功返回明文的字节数，失败（不是封装文件、被改过、类型不对、密钥不对）返回 0。
+ *   - 模型：解封后把同一个 data、size 原样交给 mimus_validate / mimus_model_init。
+ *   - 贴图等其他数据：明文在 data + MIMUS_SEAL_HEADER，长度是返回值。
+ * mimus_sealed_only：这个构建是否只接受封装过的模型（正式发布用的构建返回 1）。 */
+MIMUS_API uint32_t mimus_unseal(void* data, uint32_t size, uint32_t kind);
+MIMUS_API uint32_t mimus_sealed_only(void);
 
 /* 加载 */
 MIMUS_API int32_t      mimus_validate(const void* data, uint32_t size);

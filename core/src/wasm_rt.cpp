@@ -50,5 +50,17 @@ void* mimus_wasm_alloc(uint32_t size) {
 __attribute__((visibility("default")))
 void mimus_wasm_reset(void) { g_top = (uintptr_t)&__heap_base; }
 
+// 临时用一块内存：先 mark，用完 release 回到那个位置（后分配的先释放）。
+__attribute__((visibility("default")))
+uint32_t mimus_wasm_mark(void) {
+    if (!g_top) g_top = (uintptr_t)&__heap_base;
+    return (uint32_t)g_top;
+}
+
+__attribute__((visibility("default")))
+void mimus_wasm_release(uint32_t mark) {
+    if (mark >= (uintptr_t)&__heap_base && mark <= g_top) g_top = mark;
+}
+
 }  // extern "C"
 #endif

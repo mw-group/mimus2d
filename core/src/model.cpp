@@ -1,6 +1,7 @@
 // 读取、校验 .mimus，建立运行时模型，以及各个只读查询接口。
 #include "../../include/mimus2d.h"
 #include "model.h"
+#include "seal.h"
 
 using namespace mimus;
 
@@ -36,8 +37,17 @@ bool range_ok(u64 first, u64 count, u64 total) { return first <= total && count 
 // 解析并校验。成功后 m 里的只读视图都可以放心使用。
 int32_t parse(const void* vdata, u32 size, mimus_model* m) {
     const u8* data = (const u8*)vdata;
-    if (!data || size < sizeof(FileHeader)) return MIMUS_ERR_TOO_SMALL;
+    if (!data) return MIMUS_ERR_TOO_SMALL;
     if ((uintptr_t)data & 3) return MIMUS_ERR_ALIGN;
+    if (is_sealed(data, size)) {
+        // 封装文件：必须先用 mimus_unseal 解封过，这里取出里面的明文
+        if (!sealed_payload(data, size, MIMUS_KIND_MODEL, &data, &size)) return MIMUS_ERR_SEAL;
+    } else {
+#ifdef MIMUS_SEALED_ONLY
+        return MIMUS_ERR_SEAL;   // 这个构建只接受封装过的模型
+#endif
+    }
+    if (size < sizeof(FileHeader)) return MIMUS_ERR_TOO_SMALL;
     const FileHeader* h = (const FileHeader*)data;
     if (h->magic != kMagic) return MIMUS_ERR_MAGIC;
     if (h->major != kFormatMajor) return MIMUS_ERR_VERSION;
