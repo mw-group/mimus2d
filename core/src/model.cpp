@@ -77,6 +77,11 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
         !get_chunk(data, h, fourcc('P', 'H', 'Y', 'S'), &m->phys) ||
         !get_chunk(data, h, fourcc('P', 'H', 'I', 'O'), &m->phys_io) ||
         !get_chunk(data, h, fourcc('A', 'U', 'T', 'O'), &m->autos) ||
+        !get_chunk(data, h, fourcc('M', 'O', 'T', 'N'), &m->motions) ||
+        !get_chunk(data, h, fourcc('M', 'C', 'R', 'V'), &m->curves) ||
+        !get_chunk(data, h, fourcc('M', 'E', 'V', 'T'), &m->events) ||
+        !get_chunk(data, h, fourcc('E', 'X', 'P', 'R'), &m->exprs) ||
+        !get_chunk(data, h, fourcc('E', 'X', 'P', 'I'), &m->expr_items) ||
         !get_chunk(data, h, fourcc('F', '3', '2', 'P'), &m->f32) ||
         !get_chunk(data, h, fourcc('U', '1', '6', 'P'), &m->u16s) ||
         !get_chunk(data, h, fourcc('U', '3', '2', 'P'), &m->u32s))
@@ -187,6 +192,35 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
         const AutoRec& a = m->autos[i];
         if (a.type < kAutoBlink || a.type > kAutoLip || a.param >= m->params.count) return MIMUS_ERR_PARAM;
     }
+    // 动作：所有时间、数值都必须是有限的数，范围写成“落在区间内”来同时挡住 NaN
+    for (u32 i = 0; i < m->curves.count; i++)
+        if (!curve_ok(*m, m->curves[i])) return MIMUS_ERR_MOTION;
+    for (u32 i = 0; i < m->events.count; i++)
+        if (!name_ok(*m, m->events[i].name)) return MIMUS_ERR_STRING;
+    for (u32 i = 0; i < m->motions.count; i++) {
+        const MotionRec& r = m->motions[i];
+        if (!name_ok(*m, r.name)) return MIMUS_ERR_STRING;
+        if (!(r.duration >= 1e-3f && r.duration <= 1e5f)) return MIMUS_ERR_MOTION;
+        if (!(r.fade_in >= 0 && r.fade_in <= 1e4f) || !(r.fade_out >= 0 && r.fade_out <= 1e4f)) return MIMUS_ERR_MOTION;
+        if (!range_ok(r.curve_first, r.curve_count, m->curves.count) ||
+            !range_ok(r.event_first, r.event_count, m->events.count)) return MIMUS_ERR_MOTION;
+        for (u32 k = 0; k < r.event_count; k++) {
+            float t = m->events[r.event_first + k].time;
+            if (!(t >= 0 && t <= r.duration)) return MIMUS_ERR_MOTION;
+            if (k > 0 && !(m->events[r.event_first + k - 1].time <= t)) return MIMUS_ERR_MOTION;
+        }
+    }
+    for (u32 i = 0; i < m->expr_items.count; i++) {
+        const ExprItemRec& e = m->expr_items[i];
+        if (e.param >= m->params.count || e.mode > kExprOverride) return MIMUS_ERR_MOTION;
+        if (!(e.value > -1e9f && e.value < 1e9f)) return MIMUS_ERR_MOTION;
+    }
+    for (u32 i = 0; i < m->exprs.count; i++) {
+        const ExprRec& e = m->exprs[i];
+        if (!name_ok(*m, e.name)) return MIMUS_ERR_STRING;
+        if (!(e.fade >= 0 && e.fade <= 1e4f)) return MIMUS_ERR_MOTION;
+        if (!range_ok(e.item_first, e.item_count, m->expr_items.count)) return MIMUS_ERR_MOTION;
+    }
     return MIMUS_OK;
 }
 
@@ -212,6 +246,7 @@ u64 layout(mimus_model* m, void* memory) {
     m->param_prev = ar.take<float>(m->params.count);
     m->param_final = ar.take<float>(m->params.count);
     m->group_opacity = ar.take<float>(m->groups.count);
+    m->group_final = ar.take<float>(m->groups.count);
     m->group_effective = ar.take<float>(m->groups.count);
 
     u64 corners = 0;
@@ -326,6 +361,7 @@ mimus_model* mimus_model_init(const void* data, uint32_t size, void* memory, uin
     for (u32 i = 0; i < m->groups.count; i++) m->group_opacity[i] = m->groups[i].opacity;
     for (u32 i = 0; i < m->meshes.count; i++) m->render_order[i] = i;
     mimus::behave_init(m);
+    mimus::motion_init(m);
     mimus::update(m);
     return m;
 }
@@ -396,5 +432,38 @@ uint32_t mimus_mesh_changed(const mimus_model* m, uint32_t i) { MESH_GET(m->mesh
 #undef MESH_GET
 
 const uint32_t* mimus_render_order(const mimus_model* m) { return m->render_order; }
+
+uint32_t mimus_motion_count(const mimus_model* m) { return m->motions.count; }
+const char* mimus_motion_name(const mimus_model* m, uint32_t i) {
+    return i < m->motions.count ? str_at(m, m->motions[i].name) : nullptr;
+}
+float mimus_motion_duration(const mimus_model* m, uint32_t i) { return i < m->motions.count ? m->motions[i].duration : 0; }
+uint32_t mimus_motion_loops(const mimus_model* m, uint32_t i) {
+    return i < m->motions.count ? (m->motions[i].flags & kMotionLoop) : 0;
+}
+int32_t mimus_motion_find(const mimus_model* m, const char* name) {
+    if (!name) return -1;
+    for (u32 i = 0; i < m->motions.count; i++)
+        if (str_eq(str_at(m, m->motions[i].name), name)) return (i32)i;
+    return -1;
+}
+uint32_t mimus_event_count(const mimus_model* m) { return m->fired_count; }
+const char* mimus_event_name(const mimus_model* m, uint32_t i) {
+    return i < m->fired_count ? str_at(m, m->fired[i].name) : nullptr;
+}
+uint32_t mimus_event_motion(const mimus_model* m, uint32_t i) { return i < m->fired_count ? m->fired[i].motion : 0; }
+uint32_t mimus_event_layer(const mimus_model* m, uint32_t i) { return i < m->fired_count ? m->fired[i].layer : 0; }
+
+uint32_t mimus_expression_count(const mimus_model* m) { return m->exprs.count; }
+const char* mimus_expression_name(const mimus_model* m, uint32_t i) {
+    return i < m->exprs.count ? str_at(m, m->exprs[i].name) : nullptr;
+}
+int32_t mimus_expression_find(const mimus_model* m, const char* name) {
+    if (!name) return -1;
+    for (u32 i = 0; i < m->exprs.count; i++)
+        if (str_eq(str_at(m, m->exprs[i].name), name)) return (i32)i;
+    return -1;
+}
+float mimus_model_opacity(const mimus_model* m) { return m->model_opacity; }
 
 }  // extern "C"

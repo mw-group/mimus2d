@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build
 
-CORE="core/src/model.cpp core/src/eval.cpp core/src/behave.cpp core/src/seal.cpp core/src/crypto.cpp"
+CORE="core/src/model.cpp core/src/eval.cpp core/src/behave.cpp core/src/motion.cpp core/src/seal.cpp core/src/crypto.cpp"
 STRICT="-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti"
 KEY="${MIMUS_KEY:-keys/dev.key}"
 
@@ -15,7 +15,8 @@ python3 tools/gen_key_inc.py "$KEY" build/mimus_key.inc
 KEYED="-DMIMUS_HAVE_KEY -Ibuild"
 
 echo "== 编译测试模型"
-python3 tests/make_models.py build/basic.json build/behave.json
+python3 tests/make_models.py build/basic.json build/behave.json build/motion.json
+python3 tools/mimusc.py build/motion.json build/motion.mimus
 python3 tools/mimusc.py build/basic.json build/basic.mimus
 python3 tools/mimusc.py build/behave.json build/behave.mimus
 python3 demo/make_placeholder.py build/placeholder.json build/placeholder.png
@@ -29,6 +30,8 @@ ${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_core.cpp -o build/test_core
 ./build/test_core build/basic.mimus build/basic.sealed build/placeholder.png build/placeholder.png.sealed
 ${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_behave.cpp -o build/test_behave
 ./build/test_behave build/behave.mimus
+${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_motion.cpp -o build/test_motion
+./build/test_motion build/motion.mimus
 ${SAN_CXX:-g++} $STRICT $SAN $KEYED -DMIMUS_SEALED_ONLY $CORE tests/test_core.cpp -o build/test_core_sealed
 ./build/test_core_sealed build/basic.mimus build/basic.sealed build/placeholder.png build/placeholder.png.sealed
 
@@ -46,6 +49,9 @@ clang++ $STRICT -O2 $KEYED $CORE tests/dump.cpp -o build/dump
 ./build/dump build/basic.mimus > build/dump_native.txt
 node tests/wasm_dump.mjs build/mimus2d_core.wasm build/basic.mimus > build/dump_wasm.txt
 python3 tests/compare.py build/dump_native.txt build/dump_wasm.txt
+./build/dump build/motion.mimus > build/dump_native_motion.txt
+node tests/wasm_dump.mjs build/mimus2d_core.wasm build/motion.mimus > build/dump_wasm_motion.txt
+python3 tests/compare.py build/dump_native_motion.txt build/dump_wasm_motion.txt
 
 
 

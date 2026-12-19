@@ -242,7 +242,7 @@ void update(mimus_model* m) {
 
     // 3. 组的透明度（父在前）
     for (u32 i = 0; i < m->groups.count; i++) {
-        float o = m->group_opacity[i];
+        float o = m->group_final[i];
         if (!(o >= 0)) o = 0;
         if (o > 1) o = 1;
         i32 p = m->groups[i].parent;

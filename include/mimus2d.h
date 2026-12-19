@@ -44,7 +44,8 @@ enum {
     MIMUS_ERR_BINDING = 9,
     MIMUS_ERR_DEFORMER = 10,
     MIMUS_ERR_MESH = 11,
-    MIMUS_ERR_SEAL = 12        /* 封装文件没有先解封、校验失败，或这个构建只接受封装文件 */
+    MIMUS_ERR_SEAL = 12,       /* 封装文件没有先解封、校验失败，或这个构建只接受封装文件 */
+    MIMUS_ERR_MOTION = 13      /* 动作或表情的数据不合法 */
 };
 
 enum { MIMUS_KIND_MODEL = 1, MIMUS_KIND_TEXTURE = 2 };
@@ -101,7 +102,7 @@ MIMUS_API void mimus_update(mimus_model* m);
  * 不调用 mimus_advance 的话，核心完全按宿主写的参数值算，和以前一样。
  *
  * 各项的合成顺序是固定的：
- *   宿主写的值 → 眨眼（相乘）→ 呼吸（相加）→ 跟随（相加）→ 物理（相加，输入取前面几步的结果）→ 口型（相加）
+ *   宿主写的值 → 动作（按层，0 层最先）→ 表情 → 眨眼（相乘）→ 呼吸（相加）→ 跟随（相加）→ 物理（相加，输入取前面几步的结果）→ 口型（相加）
  * 最后夹到参数的范围内。
  *
  * 内部按固定的 1/120 秒小步走，所以帧率高低不影响结果。 */
@@ -118,6 +119,48 @@ MIMUS_API void mimus_set_wind(mimus_model* m, float x);            /* 横向的�
 MIMUS_API void mimus_seed(mimus_model* m, uint32_t seed);          /* 眨眼等随机行为的种子 */
 /* 合成之后、真正使用的参数值（只读，长度 = 参数个数），在 mimus_update 之后有效 */
 MIMUS_API const float* mimus_param_final(const mimus_model* m);
+
+/* 动作（模型文件里带了动作数据才有）
+ *
+ * 动作在“层”上播放，一共 MIMUS_MOTION_LAYERS 层，各层同时生效，后面的层盖在前面的层上面。
+ * 同一层里一次只有一个当前动作：换动作时旧的淡出、新的淡入。
+ * 一个动作只影响它自己有曲线的那些参数，别的参数不受影响。
+ *
+ * 优先级：待机 < 普通 < 强制。mimus_motion_play 在当前动作的优先级更高或相同时会被拒绝（返回 0），
+ * “强制”总能打断。mimus_motion_queue 不打断，等当前动作播完再接上（每层只记一个，后来的同级或更高的替换它）。
+ * mimus_motion_set_idle 指定这一层空下来时自动循环的动作。
+ *
+ * 时间由 mimus_advance 推进。事件：动作播到带标记的时刻时记下来，
+ * 在下一次 mimus_advance 之前用 mimus_event_* 读取（一次最多 16 个）。 */
+enum { MIMUS_PRIORITY_IDLE = 1, MIMUS_PRIORITY_NORMAL = 2, MIMUS_PRIORITY_FORCE = 3 };
+#define MIMUS_MOTION_LAYERS 4
+MIMUS_API uint32_t    mimus_motion_count(const mimus_model* m);
+MIMUS_API const char* mimus_motion_name(const mimus_model* m, uint32_t i);
+MIMUS_API float       mimus_motion_duration(const mimus_model* m, uint32_t i);   /* 秒 */
+MIMUS_API uint32_t    mimus_motion_loops(const mimus_model* m, uint32_t i);
+MIMUS_API int32_t     mimus_motion_find(const mimus_model* m, const char* name);  /* -1 = 没有 */
+MIMUS_API uint32_t mimus_motion_play(mimus_model* m, uint32_t layer, int32_t motion, uint32_t priority);   /* 1 = 开始播了 */
+MIMUS_API uint32_t mimus_motion_queue(mimus_model* m, uint32_t layer, int32_t motion, uint32_t priority);  /* 1 = 已播或已排上 */
+MIMUS_API void     mimus_motion_set_idle(mimus_model* m, uint32_t layer, int32_t motion);                  /* -1 = 不要待机动作 */
+MIMUS_API void     mimus_motion_stop(mimus_model* m, uint32_t layer, float fade);       /* fade 秒内淡出；负数 = 用动作自己的 */
+MIMUS_API void     mimus_motion_set_weight(mimus_model* m, uint32_t layer, float weight); /* 这一层的总权重 0..1，默认 1 */
+MIMUS_API void     mimus_motion_set_speed(mimus_model* m, uint32_t layer, float speed);   /* 播放速度，默认 1 */
+MIMUS_API int32_t  mimus_motion_current(const mimus_model* m, uint32_t layer);          /* 当前动作，-1 = 没有 */
+MIMUS_API float    mimus_motion_time(const mimus_model* m, uint32_t layer);             /* 当前动作播到第几秒 */
+MIMUS_API uint32_t    mimus_event_count(const mimus_model* m);
+MIMUS_API const char* mimus_event_name(const mimus_model* m, uint32_t i);
+MIMUS_API uint32_t    mimus_event_motion(const mimus_model* m, uint32_t i);
+MIMUS_API uint32_t    mimus_event_layer(const mimus_model* m, uint32_t i);
+/* 动作里“模型整体透明度”曲线的结果，0..1，没有这种曲线时恒为 1。核心不替宿主乘，画的时候自己用。 */
+MIMUS_API float    mimus_model_opacity(const mimus_model* m);
+
+/* 表情：对一组参数做相加、相乘或覆盖，叠在动作之上、眨眼等自动行为之下。
+ * mimus_expression_set 换表情：旧的淡出、新的淡入；expr = -1 表示回到没有表情。fade 为负 = 用表情自带的秒数。 */
+MIMUS_API uint32_t    mimus_expression_count(const mimus_model* m);
+MIMUS_API const char* mimus_expression_name(const mimus_model* m, uint32_t i);
+MIMUS_API int32_t     mimus_expression_find(const mimus_model* m, const char* name);
+MIMUS_API void        mimus_expression_set(mimus_model* m, int32_t expr, float fade);
+MIMUS_API int32_t     mimus_expression_current(const mimus_model* m);
 
 /* 网格（不变的部分） */
 MIMUS_API uint32_t        mimus_mesh_count(const mimus_model* m);

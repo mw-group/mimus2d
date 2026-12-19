@@ -38,4 +38,17 @@ for (let step = 0; step < 8; step++) {
     out += line + '\n';
   }
 }
+const nm = x.mimus_motion_count(m);
+for (let i = 0; i < nParam; i++) f32()[P + i] = x.mimus_param_default(m, i);
+for (let l = 0; l < 4 && nm; l++) x.mimus_motion_play(m, l, (l * 3 + 1) % nm, 2);
+if (x.mimus_expression_count(m)) x.mimus_expression_set(m, 0, -1);
+for (let step = 0; step < 90 && nm; step++) {
+  x.mimus_advance(m, Math.fround(1 / 60));
+  x.mimus_update(m);
+  if (step === 40) x.mimus_motion_play(m, 0, 0, 3);
+  let line = `motion ${step} ${x.mimus_event_count(m)}`;
+  const fin = x.mimus_param_final(m) >> 2;
+  for (let i = 0; i < nParam; i++) line += ' ' + f32()[fin + i].toFixed(4);
+  out += line + ' ' + x.mimus_model_opacity(m).toFixed(4) + '\n';
+}
 process.stdout.write(out);

@@ -11,6 +11,28 @@ struct mimus_view {
     const T& operator[](mimus::u32 i) const { return ptr[i]; }
 };
 
+namespace mimus {
+// 一个正在播放（或正在淡出）的动作
+struct MotionEntry {
+    i32 motion;          // -1 = 空
+    float time;          // 动作内的时间
+    float age;           // 开始播放以来过了多久（用来算淡入）
+    float out_age;       // 被打断后过了多久；负数 = 没有被打断
+    float out_dur;       // 被打断时用多长时间淡出
+    u32 priority;
+    u32 quiet;           // 1 = 是被 play / stop 打断的，之后不再发事件
+};
+struct MotionLayer {
+    MotionEntry slot[kLayerSlots];   // [0] 当前，[1][2] 正在淡出
+    i32 queued;          // 排队等着的动作，-1 = 没有
+    u32 queued_priority;
+    i32 idle;            // 这一层空下来时自动循环的动作，-1 = 没有
+    float weight, speed;
+};
+struct FiredEvent { u32 name, motion, layer; };
+struct ExprEntry { i32 expr; float u, rate; u32 leaving; };   // u：0..1 的进度；rate：每秒变化多少
+}
+
 struct mimus_model {
     // —— 文件里的只读数据 ——
     const mimus::InfoRec* info;
@@ -25,6 +47,11 @@ struct mimus_model {
     mimus_view<mimus::PhysRec> phys;
     mimus_view<mimus::PhysIoRec> phys_io;
     mimus_view<mimus::AutoRec> autos;
+    mimus_view<mimus::MotionRec> motions;
+    mimus_view<mimus::CurveRec> curves;
+    mimus_view<mimus::EventRec> events;
+    mimus_view<mimus::ExprRec> exprs;
+    mimus_view<mimus::ExprItemRec> expr_items;
     mimus_view<float> f32;
     mimus_view<mimus::u16> u16s;
     mimus_view<mimus::u32> u32s;
@@ -34,6 +61,7 @@ struct mimus_model {
     float* param_prev;
     float* param_final;        // 宿主给的值叠上自动行为和物理之后，真正用来算形状的值
     float* group_opacity;      // 宿主可写
+    float* group_final;        // 宿主给的值叠上动作之后
     float* group_effective;    // 乘上父组之后
 
     mimus::u32* bind_corner_first;  // 每个绑定在 corner_* 里的起点
@@ -77,6 +105,13 @@ struct mimus_model {
     float mouth_level, mouth_target, syllable_until, phrase_until, pause_until;
     float wind;
 
+    // —— 动作与表情的状态 ——
+    mimus::MotionLayer layers[mimus::kMotionLayers];
+    mimus::FiredEvent fired[mimus::kMaxFired];
+    mimus::u32 fired_count;
+    mimus::ExprEntry expr_slots[mimus::kExprSlots];
+    float model_opacity;
+
     mimus::u32 first_update;
 };
 
@@ -86,6 +121,12 @@ void behave_init(mimus_model* m);
 void advance(mimus_model* m, float dt);
 // 把宿主的参数值和自动行为、物理的结果合成到 param_final。with_physics=false 时停在物理之前。
 void compose(mimus_model* m, bool with_physics);
+// 动作与表情（motion.cpp）
+void motion_init(mimus_model* m);
+void motion_tick(mimus_model* m, float h);            // 往前走一小步
+void motion_apply(mimus_model* m, float* f);          // 把动作、表情叠到参数值 f 上，并算出组和模型的透明度
+bool curve_ok(const mimus_model& m, const CurveRec& c);
+float curve_eval(const float* keys, u32 count, float t);
 }
 
 #endif

@@ -1,6 +1,6 @@
 // Morphe v03 测试页：v03 和 v02 两个版本 × 半身 / 全身，共四个模型，可以随时切换对比。
 // 资源由 web/build_morphe_v03.py 内嵌。
-import { AUTO_ALL, AUTO_BLINK, AUTO_PHYSICS, MimusCore, MimusModel, MimusRenderer } from '../src/mimus2d';
+import { AUTO_ALL, AUTO_BLINK, AUTO_PHYSICS, MimusCore, MimusModel, MimusRenderer, PRIORITY_FORCE, PRIORITY_NORMAL } from '../src/mimus2d';
 import { FpsMeter, ease } from '../src/motion';
 import { MorpheDriver } from './morphe_driver_v03';
 
@@ -132,6 +132,9 @@ async function main(): Promise<void> {
   kinds.forEach((k) => modelSel.append(new Option(loaded.find((l) => l.asset.key === k)!.asset.title, k)));
   let cur = loaded[0];
   let testClock = 0;
+  const motionBox = $('motionbox'), motionBtns = $('motions'), exprSel = $<HTMLSelectElement>('expr'), force = $<HTMLInputElement>('force');
+  const GESTURE_LAYER = 1;      // 小动作放在第 1 层，第 0 层留给以后的待机动作
+  let eventNote = '', eventUntil = 0, clock = 0;
 
   function selectModel(): void {
     const prev = cur;
@@ -155,6 +158,22 @@ async function main(): Promise<void> {
         if (m.name === keepLayer && prev.asset.key === cur.asset.key) o.selected = true;
         return o;
       }));
+    // 动作按钮和表情列表
+    motionBox.hidden = cur.model.motions.length === 0 && cur.model.expressions.length === 0;
+    motionBtns.replaceChildren(...cur.model.motions.map((mo, k) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = `${MORPHE_LABELS['motion:' + mo.name] ?? mo.name} ${mo.duration.toFixed(1)}s`;
+      b.addEventListener('click', () => {
+        const ok = cur.model.playMotion(k, GESTURE_LAYER, force.checked ? PRIORITY_FORCE : PRIORITY_NORMAL);
+        if (!ok) { eventNote = '被拒绝：上一个动作还没播完'; eventUntil = clock + 1.2; }
+      });
+      return b;
+    }));
+    exprSel.replaceChildren(new Option('无', '-1'),
+      ...cur.model.expressions.map((e, k) => new Option(MORPHE_LABELS['expr:' + e] ?? e, String(k))));
+    exprSel.value = String(prev.asset.key === cur.asset.key ? prev.model.currentExpression() : -1);
+    cur.model.setExpression(Number(exprSel.value));
     for (const id of ['joints', 'move'] as const) {
       mode[id].disabled = !cur.hasLimbs;
       if (!cur.hasLimbs) mode[id].checked = false;
@@ -164,6 +183,7 @@ async function main(): Promise<void> {
   }
   modelSel.addEventListener('change', selectModel);
   versionSel.addEventListener('change', selectModel);
+  exprSel.addEventListener('change', () => cur.model.setExpression(Number(exprSel.value)));
   // 按 V 键在两个版本之间来回切，动作不中断
   window.addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() !== 'v' || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -268,8 +288,13 @@ async function main(): Promise<void> {
       model.setTalking(false);
       model.setWind(0);
     }
-    note.textContent = message;
+    clock += dt;
     model.advance(dt);
+    for (const ev of model.events()) { eventNote = `事件：${ev.name}（动作 ${ev.motion}）`; eventUntil = clock + 1.5; }
+    if (clock < eventUntil) message = (message ? message + '；' : '') + eventNote;
+    const playing = model.currentMotion(GESTURE_LAYER);
+    if (playing >= 0) message = (message ? message + '；' : '') + `动作：${model.motions[playing].name} ${model.motionTime(GESTURE_LAYER).toFixed(1)}s`;
+    note.textContent = message;
     model.update();
     model.params.forEach((p, i) => {
       const val = auto ? model.finalParam(i) : Number(sliders[i].value);
@@ -323,6 +348,9 @@ async function main(): Promise<void> {
       pointer: (x: number, y: number) => { px = x; py = y; },
       values: () => Object.fromEntries(cur.model.params.map((p, i) => [p.name, cur.model.finalParam(i)])),
       select: (version: string, kind: string) => { versionSel.value = version; modelSel.value = kind; selectModel(); },
+      play: (name: string, forced = false) => cur.model.playMotion(name, GESTURE_LAYER, forced ? PRIORITY_FORCE : PRIORITY_NORMAL),
+      expression: (name: string | null) => cur.model.setExpression(name),
+      note: () => note.textContent,
     };
     frame(1 / 60);
     return;

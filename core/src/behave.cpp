@@ -191,6 +191,7 @@ void behave_init(mimus_model* m) {
 void compose(mimus_model* m, bool with_physics) {
     float* f = m->param_final;
     for (u32 i = 0; i < m->params.count; i++) f[i] = m->param_values[i];
+    motion_apply(m, f);      // 动作 → 表情，然后才是下面的自动行为
     u32 flags = m->auto_flags;
     for (u32 i = 0; i < m->autos.count; i++) {
         const AutoRec& a = m->autos[i];
@@ -215,6 +216,7 @@ void compose(mimus_model* m, bool with_physics) {
 }
 
 void advance(mimus_model* m, float dt) {
+    m->fired_count = 0;      // 事件只保留到下一次 advance
     if (!(dt > 0)) return;
     if (dt > 0.2f) dt = 0.2f;
     m->step_acc += dt;
@@ -226,6 +228,7 @@ void advance(mimus_model* m, float dt) {
 
     for (u32 s = 0; s < steps; s++) {
         m->clock += kStep;
+        motion_tick(m, kStep);
         tick_blink(m);
         tick_breath(m);
         tick_talk(m);

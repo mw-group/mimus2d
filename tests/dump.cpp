@@ -37,5 +37,18 @@ int main(int argc, char** argv) {
             std::printf("\n");
         }
     }
+    // 动作和表情：每一层播一个，走 90 帧，打印合成后的参数值
+    uint32_t nm = mimus_motion_count(m);
+    for (uint32_t i = 0; i < mimus_param_count(m); i++) P[i] = mimus_param_default(m, i);
+    for (uint32_t l = 0; l < MIMUS_MOTION_LAYERS && nm; l++) mimus_motion_play(m, l, (int32_t)((l * 3 + 1) % nm), MIMUS_PRIORITY_NORMAL);
+    if (mimus_expression_count(m)) mimus_expression_set(m, 0, -1);
+    for (int step = 0; step < 90 && nm; step++) {
+        mimus_advance(m, 1.0f / 60);
+        mimus_update(m);
+        if (step == 40) mimus_motion_play(m, 0, 0, MIMUS_PRIORITY_FORCE);
+        std::printf("motion %d %u", step, mimus_event_count(m));
+        for (uint32_t i = 0; i < mimus_param_count(m); i++) std::printf(" %.4f", mimus_param_final(m)[i]);
+        std::printf(" %.4f\n", mimus_model_opacity(m));
+    }
     return 0;
 }

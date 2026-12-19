@@ -96,9 +96,51 @@ def behave():
     }
 
 
+def motion():
+    """动作和表情的测试模型：只看参数值、组透明度。"""
+    one = lambda p, v, **kw: {"param": p, "keys": [[0, v], [1, v]], **kw}
+    return {
+        "canvas": {"width": 100, "height": 100}, "textures": 1,
+        "params": [{"id": n, "min": lo, "max": hi, "default": d} for n, lo, hi, d in [
+            ("A", -4, 4, 0), ("B", 0, 100, 0), ("C", -4, 4, 0), ("D", 0, 1, 1)]],
+        "groups": [{"id": "g1", "opacity": 1}],
+        "meshes": [{"id": "m", "group": "g1", "uvs": TRI_UV, "indices": TRI_IDX,
+                    "keyforms": [{"points": [0, 0, 1, 0, 0, 1]}]}],
+        "motions": [
+            {"id": "lin", "duration": 2, "fade_in": 0, "fade_out": 0,
+             "curves": [{"param": "A", "keys": [[0, 0], [1, 1], [2, -1]]},
+                        {"param": "B", "keys": [[0, 2, "step"], [1, 5, "step"], [2, 7]]}],
+             "events": [{"time": 1, "name": "mid"}, {"time": 0, "name": "start"}, {"time": 2, "name": "end"}]},
+            {"id": "bez", "duration": 1, "fade_in": 0, "fade_out": 0,
+             "curves": [{"param": "C", "keys": [[0, 0, "bezier", 0.5, 0, 0.5, 1], [1, 1]]},
+                        {"param": "A", "keys": [[0, 0, "smooth"], [1, 2]]}]},
+            {"id": "loop", "duration": 1, "loop": True, "fade_in": 0.5, "fade_out": 0.5,
+             "curves": [one("A", 1)], "events": [{"time": 0.5, "name": "tick"}]},
+            {"id": "fade", "duration": 2, "fade_in": 0.5, "fade_out": 0.5, "curves": [one("A", 1)],
+             "events": [{"time": 1.8, "name": "late"}, {"time": 2, "name": "done"}]},
+            {"id": "percurve", "duration": 2, "fade_in": 0.5, "fade_out": 0.5,
+             "curves": [one("A", 1), one("C", 1, fade_in=0, fade_out=0)]},
+            {"id": "neg", "duration": 4, "fade_in": 0.5, "fade_out": 0.5, "curves": [one("A", -1)]},
+            {"id": "grp", "duration": 1, "loop": True, "fade_in": 0, "fade_out": 0,
+             "curves": [{"group": "g1", "keys": [[0, 0.25]]}, {"model": True, "keys": [[0, 0.5]]}]},
+            {"id": "idle", "duration": 1, "loop": True, "fade_in": 0.2, "fade_out": 0.2, "curves": [one("A", -0.5)]},
+            {"id": "onlyC", "duration": 3, "fade_in": 0, "fade_out": 0, "curves": [one("C", 2)]},
+        ],
+        "expressions": [
+            {"id": "smile", "fade": 0.5, "items": [{"param": "A", "mode": "add", "value": 0.3},
+                                                    {"param": "B", "mode": "multiply", "value": 2},
+                                                    {"param": "D", "mode": "override", "value": 0.2}]},
+            {"id": "angry", "fade": 0.5, "items": [{"param": "A", "mode": "add", "value": -0.4}]},
+        ],
+    }
+
+
 if __name__ == "__main__":
     with open(sys.argv[1], "w", encoding="utf-8") as f:
         json.dump(basic(), f, indent=1)
     if len(sys.argv) > 2:
         with open(sys.argv[2], "w", encoding="utf-8") as f:
             json.dump(behave(), f, indent=1)
+    if len(sys.argv) > 3:
+        with open(sys.argv[3], "w", encoding="utf-8") as f:
+            json.dump(motion(), f, indent=1)

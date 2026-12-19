@@ -63,6 +63,10 @@
   }
   .field { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 10px; }
   .toggles label.off { opacity: .4; cursor: default; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+  .buttons button { padding: 5px 10px; }
+  label.inline { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  #motionbox[hidden] { display: none; }
   #testnote {
     position: absolute; left: 12px; bottom: 12px; padding: 6px 10px; border-radius: 6px;
     background: rgba(20, 22, 25, .78); color: #f2f1ee; font-size: 13px; pointer-events: none;
@@ -112,6 +116,13 @@
     <label><input type="checkbox" id="move"> 踏步摆臂（全身模型）</label>
     <label><input type="checkbox" id="wire"> 显示网格</label>
     <label><input type="checkbox" id="hidepin"> 隐藏星形发夹（看下面的头发）</label>
+  </div>
+  <div id="motionbox">
+    <h2>动作（数据在模型里，由核心播放）</h2>
+    <div id="motions" class="buttons"></div>
+    <div class="field" style="margin-top:8px"><span>表情</span><select id="expr" aria-label="表情"></select></div>
+    <p class="note">动作只接管头、眉、眼、嘴，可以和待机、跟随、说话同时开。连点会被拒绝，除非勾选“强制打断”。</p>
+    <label class="inline"><input type="checkbox" id="force"> 强制打断</label>
   </div>
   <div class="field"><span>单层检查</span><select id="layer" aria-label="单层检查"></select></div>
   <button id="reset" type="button">恢复默认姿势</button>

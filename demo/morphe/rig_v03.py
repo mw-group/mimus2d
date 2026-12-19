@@ -335,8 +335,60 @@ auto = [
     {"type": "lip", "param": "MouthOpen", "gain": 1, "speed": 46},
 ] + extra_auto
 
+# —— 动作：几个头部的小动作。只写了头、眉、眼、嘴的曲线，所以和身体的待机、头发物理互不干扰 ——
+S = "smooth"
+both = lambda name, keys: [{"param": name + "L", "keys": keys}, {"param": name + "R", "keys": keys}]
+motions = [
+    {"id": "nod", "duration": 1.3, "fade_in": 0.15, "fade_out": 0.3,
+     "curves": [{"param": "HeadY", "keys": [[0, 0, S], [0.28, 0.75, S], [0.55, -0.08, S], [0.82, 0.5, S], [1.3, 0]]},
+                *both("Brow", [[0, 0, S], [0.3, -0.2, S], [1.3, 0]])],
+     "events": [{"time": 0.28, "name": "nod_down"}]},
+    {"id": "shake", "duration": 1.7, "fade_in": 0.15, "fade_out": 0.35,
+     "curves": [{"param": "HeadX", "keys": [[0, 0, S], [0.3, -0.62, S], [0.68, 0.62, S], [1.02, -0.42, S], [1.32, 0.25, S], [1.7, 0]]},
+                {"param": "HeadZ", "keys": [[0, 0, S], [0.3, -1.2, S], [0.68, 1.2, S], [1.02, -0.8, S], [1.7, 0]]},
+                *both("EyeOpen", [[0, 1, S], [0.35, 0.72, S], [1.3, 0.72, S], [1.7, 1]]),
+                *both("Brow", [[0, 0, S], [0.35, 0.35, S], [1.7, 0]])]},
+    {"id": "tilt", "duration": 2.2, "fade_in": 0.25, "fade_out": 0.4,
+     "curves": [{"param": "HeadZ", "keys": [[0, 0, S], [0.45, 4.2, S], [1.6, 3.8, S], [2.2, 0]]},
+                {"param": "HeadX", "keys": [[0, 0, S], [0.5, 0.18, S], [2.2, 0]]},
+                {"param": "BrowL", "keys": [[0, 0, S], [0.45, -0.6, S], [1.6, -0.6, S], [2.2, 0]]},
+                {"param": "BrowR", "keys": [[0, 0, S], [0.45, 0.15, S], [2.2, 0]]},
+                {"param": "EyeBallY", "keys": [[0, 0, S], [0.6, -0.35, S], [1.5, -0.35, S], [2.2, 0]]}]},
+    {"id": "startle", "duration": 1.2, "fade_in": 0.05, "fade_out": 0.35,
+     "curves": [{"param": "HeadY", "keys": [[0, 0, S], [0.12, -0.55, S], [0.7, -0.3, S], [1.2, 0]]},
+                {"param": "BodyX", "keys": [[0, 0, S], [0.14, -0.22, S], [1.2, 0]]},
+                *both("Brow", [[0, 0, S], [0.1, -0.9, S], [0.8, -0.6, S], [1.2, 0]]),
+                {"param": "MouthOpen", "keys": [[0, 0, S], [0.12, 0.55, S], [0.6, 0.3, S], [1.2, 0]]}],
+     "events": [{"time": 0.1, "name": "gasp"}]},
+    {"id": "look_around", "duration": 4.0, "fade_in": 0.3, "fade_out": 0.5,
+     "curves": [{"param": "HeadX", "keys": [[0, 0, S], [0.9, -0.7, S], [1.7, -0.7, S], [2.7, 0.7, S], [3.4, 0.7, S], [4.0, 0]]},
+                {"param": "EyeBallX", "keys": [[0, 0, S], [0.5, -0.8, S], [1.7, -0.8, S], [2.2, 0.8, S], [3.4, 0.8, S], [4.0, 0]]},
+                {"param": "HeadY", "keys": [[0, 0, S], [0.9, -0.15, S], [2.7, 0.1, S], [4.0, 0]]}]},
+]
+expressions = [
+    {"id": "happy", "fade": 0.3, "items": [{"param": "EyeOpenL", "mode": "multiply", "value": 0.7},
+                                            {"param": "EyeOpenR", "mode": "multiply", "value": 0.7},
+                                            {"param": "BrowL", "mode": "add", "value": -0.3},
+                                            {"param": "BrowR", "mode": "add", "value": -0.3},
+                                            {"param": "EyeBallY", "mode": "add", "value": 0.12}]},
+    {"id": "surprised", "fade": 0.15, "items": [{"param": "BrowL", "mode": "add", "value": -0.85},
+                                                 {"param": "BrowR", "mode": "add", "value": -0.85},
+                                                 {"param": "MouthOpen", "mode": "add", "value": 0.32}]},
+    {"id": "sleepy", "fade": 0.6, "items": [{"param": "EyeOpenL", "mode": "multiply", "value": 0.42},
+                                             {"param": "EyeOpenR", "mode": "multiply", "value": 0.42},
+                                             {"param": "BrowL", "mode": "add", "value": 0.4},
+                                             {"param": "BrowR", "mode": "add", "value": 0.4},
+                                             {"param": "HeadY", "mode": "add", "value": 0.3},
+                                             {"param": "EyeBallY", "mode": "add", "value": 0.3}]},
+    {"id": "serious", "fade": 0.3, "items": [{"param": "BrowL", "mode": "add", "value": 0.65},
+                                              {"param": "BrowR", "mode": "add", "value": 0.65},
+                                              {"param": "EyeOpenL", "mode": "multiply", "value": 0.86},
+                                              {"param": "EyeOpenR", "mode": "multiply", "value": 0.86}]},
+]
+
 model = {"canvas": {"width": meta["canvas"]["width"], "height": meta["canvas"]["height"]}, "textures": 1,
-         "params": params, "deformers": deformers, "meshes": meshes, "physics": physics, "auto": auto}
+         "params": params, "deformers": deformers, "meshes": meshes, "physics": physics, "auto": auto,
+         "motions": motions, "expressions": expressions}
 pathlib.Path(sys.argv[3]).write_text(json.dumps(model), encoding="utf-8")
 atlas_img.save(sys.argv[4])
 info = {"kind": kind, "faceWidth": W, "head": [head.cx, head.cy], "layers": {l["id"]: l.get("name", "") for l in LAYERS}}

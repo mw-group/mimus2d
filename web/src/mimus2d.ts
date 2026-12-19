@@ -53,13 +53,39 @@ interface CoreExports {
   mimus_mesh_opacity(m: Ptr, i: number): number;
   mimus_mesh_changed(m: Ptr, i: number): number;
   mimus_render_order(m: Ptr): Ptr;
+  mimus_motion_count(m: Ptr): number;
+  mimus_motion_name(m: Ptr, i: number): Ptr;
+  mimus_motion_duration(m: Ptr, i: number): number;
+  mimus_motion_loops(m: Ptr, i: number): number;
+  mimus_motion_play(m: Ptr, layer: number, motion: number, priority: number): number;
+  mimus_motion_queue(m: Ptr, layer: number, motion: number, priority: number): number;
+  mimus_motion_set_idle(m: Ptr, layer: number, motion: number): void;
+  mimus_motion_stop(m: Ptr, layer: number, fade: number): void;
+  mimus_motion_set_weight(m: Ptr, layer: number, weight: number): void;
+  mimus_motion_set_speed(m: Ptr, layer: number, speed: number): void;
+  mimus_motion_current(m: Ptr, layer: number): number;
+  mimus_motion_time(m: Ptr, layer: number): number;
+  mimus_event_count(m: Ptr): number;
+  mimus_event_name(m: Ptr, i: number): Ptr;
+  mimus_event_motion(m: Ptr, i: number): number;
+  mimus_event_layer(m: Ptr, i: number): number;
+  mimus_model_opacity(m: Ptr): number;
+  mimus_expression_count(m: Ptr): number;
+  mimus_expression_name(m: Ptr, i: number): Ptr;
+  mimus_expression_set(m: Ptr, expr: number, fade: number): void;
+  mimus_expression_current(m: Ptr): number;
 }
+
+export const PRIORITY_IDLE = 1, PRIORITY_NORMAL = 2, PRIORITY_FORCE = 3;
+export const MOTION_LAYERS = 4;
+export interface MotionInfo { name: string; duration: number; loop: boolean; }
+export interface MotionEvent { name: string; motion: string; layer: number; }
 
 const ERRORS: Record<number, string> = {
   1: '文件太短', 2: '不是 .mimus 文件', 3: '文件版本不支持', 4: '内存没有对齐',
   5: '块结构不合法', 6: '名字引用越界', 7: '参数不合法', 8: '组不合法',
   9: '绑定不合法', 10: '变形器不合法', 11: '网格不合法',
-  12: '这个核心只接受封装过的模型，或者模型没有通过校验',
+  12: '这个核心只接受封装过的模型，或者模型没有通过校验', 13: '动作或表情的数据不合法',
 };
 
 const SEAL_HEADER = 32;
@@ -160,6 +186,8 @@ export class MimusModel {
   readonly params: ParamInfo[] = [];
   readonly groups: string[] = [];
   readonly meshes: MeshInfo[] = [];
+  readonly motions: MotionInfo[] = [];
+  readonly expressions: string[] = [];
   /** 上一次 update() 核心花的时间（毫秒） */
   lastUpdateMs = 0;
 
@@ -205,6 +233,9 @@ export class MimusModel {
       this.groups.push(name);
       this.groupIndex.set(name, i);
     }
+    for (let i = 0; i < x.mimus_motion_count(m); i++)
+      this.motions.push({ name: this.str(x.mimus_motion_name(m, i)), duration: x.mimus_motion_duration(m, i), loop: !!x.mimus_motion_loops(m, i) });
+    for (let i = 0; i < x.mimus_expression_count(m); i++) this.expressions.push(this.str(x.mimus_expression_name(m, i)));
     const buf = x.memory.buffer;
     for (let i = 0; i < x.mimus_mesh_count(m); i++) {
       const vc = x.mimus_mesh_vertex_count(m, i);
@@ -271,6 +302,48 @@ export class MimusModel {
   /** 横向的风，正 = 吹向画面右 */
   setWind(x: number): void { this.x.mimus_set_wind(this.m, x); }
   seed(n: number): void { this.x.mimus_seed(this.m, n >>> 0); }
+
+  // —— 动作 ——（时间由 advance 推进）
+  findMotion(name: string): number { return this.motions.findIndex((mo) => mo.name === name); }
+  private motionId(motion: number | string): number { return typeof motion === 'string' ? this.findMotion(motion) : motion; }
+  /** 在某一层播放动作。当前动作的优先级更高或相同时会被拒绝，返回 false。 */
+  playMotion(motion: number | string, layer = 0, priority = PRIORITY_NORMAL): boolean {
+    return !!this.x.mimus_motion_play(this.m, layer, this.motionId(motion), priority);
+  }
+  /** 不打断当前动作，等它播完再接上 */
+  queueMotion(motion: number | string, layer = 0, priority = PRIORITY_NORMAL): boolean {
+    return !!this.x.mimus_motion_queue(this.m, layer, this.motionId(motion), priority);
+  }
+  /** 这一层空下来时自动循环的动作；传 -1 取消 */
+  setIdleMotion(motion: number | string, layer = 0): void { this.x.mimus_motion_set_idle(this.m, layer, this.motionId(motion)); }
+  /** 停掉这一层的当前动作；fade 秒内淡出，不传 = 用动作自己的 */
+  stopMotion(layer = 0, fade = -1): void { this.x.mimus_motion_stop(this.m, layer, fade); }
+  setLayerWeight(layer: number, weight: number): void { this.x.mimus_motion_set_weight(this.m, layer, weight); }
+  setLayerSpeed(layer: number, speed: number): void { this.x.mimus_motion_set_speed(this.m, layer, speed); }
+  /** 这一层的当前动作，-1 = 没有 */
+  currentMotion(layer = 0): number { return this.x.mimus_motion_current(this.m, layer); }
+  motionTime(layer = 0): number { return this.x.mimus_motion_time(this.m, layer); }
+  /** 上一次 advance 期间动作里触发的事件 */
+  events(): MotionEvent[] {
+    const out: MotionEvent[] = [];
+    for (let i = 0; i < this.x.mimus_event_count(this.m); i++)
+      out.push({
+        name: this.str(this.x.mimus_event_name(this.m, i)),
+        motion: this.motions[this.x.mimus_event_motion(this.m, i)]?.name ?? '',
+        layer: this.x.mimus_event_layer(this.m, i),
+      });
+    return out;
+  }
+  /** 动作里“模型整体透明度”曲线的结果，画的时候乘上去 */
+  get motionOpacity(): number { return this.x.mimus_model_opacity(this.m); }
+
+  // —— 表情 ——
+  /** 换表情：传名字或序号，-1 或 null = 回到没有表情。fade 不传 = 用表情自带的秒数。 */
+  setExpression(expr: number | string | null, fade = -1): void {
+    const i = expr === null ? -1 : typeof expr === 'string' ? this.expressions.indexOf(expr) : expr;
+    this.x.mimus_expression_set(this.m, i, fade);
+  }
+  currentExpression(): number { return this.x.mimus_expression_current(this.m); }
   /** 合成了自动行为和物理之后、真正用来算形状的参数值（update 之后有效） */
   finalParam(i: number): number {
     return new Float32Array(this.x.memory.buffer, this.x.mimus_param_final(this.m), this.params.length)[i];

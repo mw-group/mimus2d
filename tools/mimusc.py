@@ -42,6 +42,23 @@ JSON 字段：
            {"type": "look", "param": "EyeBallX", "x": 1, "y": 0, "speed": 24, "damping": 0.95},
            {"type": "lip", "param": "MouthOpen", "gain": 1, "speed": 46}]
 
+动作和表情（顶层字段，都可以省略）：
+  "motions": [{"id": "nod", "duration": 1.2, "loop": false, "fade_in": 0.3, "fade_out": 0.3,
+               "curves": [{"param": "HeadY", "keys": [[0, 0, "smooth"], [0.4, 0.8, "smooth"], [1.2, 0]]},
+                          {"group": "armsUp", "keys": [[0, 1]]},
+                          {"model": true, "keys": [[0, 0], [0.5, 1]], "fade_in": 0, "fade_out": 0}],
+               "events": [{"time": 0.4, "name": "nod_down"}]}]
+    curves：每条控制一个目标——参数（param）、组的透明度（group）或模型整体透明度（model）。
+    keys：[时间, 值] 或 [时间, 值, 类型]。类型说的是“从这个点到下一个点”怎么走：
+      "linear" 直线（默认）、"step" 保持到下一个点再跳、"smooth" 慢起慢停、
+      "bezier" 自己给控制点：[时间, 值, "bezier", c1时间, c1值, c2时间, c2值]。
+    fade_in / fade_out：动作开始和结束时用多少秒渐入渐出；曲线上也可以单独写，覆盖动作的。
+    一个动作只影响它有曲线的那些目标。
+  "expressions": [{"id": "smile", "fade": 0.3,
+                   "items": [{"param": "MouthForm", "mode": "add", "value": 0.6},
+                             {"param": "EyeOpenL", "mode": "multiply", "value": 0.7},
+                             {"param": "Blush", "mode": "override", "value": 1}]}]
+
 叠加式关键形状（网格和变形器都可以有）：
   "adds": [{"axes": [{"param": "HeadX", "keys": [-1, 0, 1]}],
             "keyforms": [{"points": [每个顶点的偏移 dx, dy, ...]}, ...]}]
@@ -340,6 +357,92 @@ def compile_model(src):
             raise CompileError(f"未知的自动行为类型 {t}")
         auto += struct.pack("<IIffff", vals[0], p, *[float(v) for v in vals[1:]])
 
+    # 动作
+    def num(v, owner, what, lo=-1e9, hi=1e9):
+        v = float(v)
+        if not (lo <= v <= hi):          # NaN 也过不了
+            raise CompileError(f"{owner}: {what} 不合法（{v}）")
+        return v
+
+    SEG = {"linear": 0, "step": 1, "bezier": 2}
+    motn, curves, events = bytearray(), [], []
+    seen = set()
+    for mo in src.get("motions", []):
+        mid = mo["id"]
+        owner = f"动作 {mid}"
+        if mid in seen:
+            raise CompileError(f"{owner}: 名字重复")
+        seen.add(mid)
+        duration = num(mo["duration"], owner, "duration", 1e-3, 1e5)
+        fade_in = num(mo.get("fade_in", 0.3), owner, "fade_in", 0, 1e4)
+        fade_out = num(mo.get("fade_out", 0.3), owner, "fade_out", 0, 1e4)
+        curve_first = len(curves)
+        for c in mo.get("curves", []):
+            if "param" in c:
+                kind, target = 0, param_of(c["param"], owner)
+                cname = c["param"]
+            elif "group" in c:
+                if c["group"] not in group_index:
+                    raise CompileError(f"{owner}: 没有组 {c['group']}")
+                kind, target, cname = 1, group_index[c["group"]], c["group"]
+            elif c.get("model"):
+                kind, target, cname = 2, 0, "模型透明度"
+            else:
+                raise CompileError(f"{owner}: 曲线要写 param、group 或 model 之一")
+            keys = c.get("keys", [])
+            if not keys:
+                raise CompileError(f"{owner} / {cname}: 至少要一个关键点")
+            data = []
+            for i, k in enumerate(keys):
+                t = num(k[0], owner, f"{cname} 第 {i + 1} 个关键点的时间", 0, duration)
+                v = num(k[1], owner, f"{cname} 第 {i + 1} 个关键点的值")
+                if i > 0 and not t > float(keys[i - 1][0]):
+                    raise CompileError(f"{owner} / {cname}: 关键点的时间必须越来越大")
+                seg = k[2] if len(k) > 2 else "linear"
+                ctrl = [0.0, 0.0, 0.0, 0.0]
+                if i + 1 < len(keys):
+                    nt, nv = float(keys[i + 1][0]), float(keys[i + 1][1])
+                    if seg == "smooth":       # 慢起慢停：控制点和两端等高
+                        seg, ctrl = "bezier", [t + (nt - t) / 3, v, nt - (nt - t) / 3, nv]
+                    elif seg == "bezier":
+                        if len(k) != 7:
+                            raise CompileError(f"{owner} / {cname}: bezier 要写 [时间, 值, \"bezier\", c1时间, c1值, c2时间, c2值]")
+                        ctrl = [num(x, owner, f"{cname} 的控制点") for x in k[3:7]]
+                        if not (t <= ctrl[0] <= nt and t <= ctrl[2] <= nt):
+                            raise CompileError(f"{owner} / {cname}: 控制点的时间必须落在这一段以内")
+                elif seg in ("smooth", "bezier"):
+                    seg = "linear"
+                if seg not in SEG:
+                    raise CompileError(f"{owner} / {cname}: 未知的曲线类型 {seg}")
+                data += [t, v, float(SEG[seg])] + ctrl
+            curves.append((kind, target, b.floats(data), len(keys),
+                           num(c.get("fade_in", -1), owner, "曲线的 fade_in", -1, 1e4),
+                           num(c.get("fade_out", -1), owner, "曲线的 fade_out", -1, 1e4)))
+        event_first = len(events)
+        for e in sorted(mo.get("events", []), key=lambda e: float(e["time"])):
+            events.append((num(e["time"], owner, "事件的时间", 0, duration), b.string(e["name"])))
+        motn += struct.pack("<IfffIIIII", b.string(mid), duration, fade_in, fade_out, 1 if mo.get("loop") else 0,
+                            curve_first, len(curves) - curve_first, event_first, len(events) - event_first)
+
+    # 表情
+    MODE = {"add": 0, "multiply": 1, "override": 2}
+    expr, expr_items = bytearray(), []
+    seen = set()
+    for e in src.get("expressions", []):
+        eid = e["id"]
+        owner = f"表情 {eid}"
+        if eid in seen:
+            raise CompileError(f"{owner}: 名字重复")
+        seen.add(eid)
+        first = len(expr_items)
+        for it in e.get("items", []):
+            mode = it.get("mode", "add")
+            if mode not in MODE:
+                raise CompileError(f"{owner}: 未知的方式 {mode}（可用 add、multiply、override）")
+            expr_items.append((param_of(it["param"], owner), MODE[mode], num(it["value"], owner, "value")))
+        expr += struct.pack("<IfII", b.string(eid), num(e.get("fade", 0.25), owner, "fade", 0, 1e4),
+                            first, len(expr_items) - first)
+
     info = struct.pack("<fffffI", float(canvas.get("width", 0)), float(canvas.get("height", 0)),
                        float(origin[0]), float(origin[1]), float(canvas.get("ppu", 1)),
                        int(src.get("textures", 1)))
@@ -356,6 +459,11 @@ def compile_model(src):
         ("PHYS", bytes(phys)),
         ("PHIO", b"".join(struct.pack("<IfII", *x) for x in phys_io)),
         ("AUTO", bytes(auto)),
+        ("MOTN", bytes(motn)),
+        ("MCRV", b"".join(struct.pack("<IIIIff", *x) for x in curves)),
+        ("MEVT", b"".join(struct.pack("<fI", *x) for x in events)),
+        ("EXPR", bytes(expr)),
+        ("EXPI", b"".join(struct.pack("<IIf", *x) for x in expr_items)),
         ("F32P", struct.pack(f"<{len(b.f32)}f", *b.f32)),
         ("U16P", struct.pack(f"<{len(b.u16)}H", *b.u16)),
         ("U32P", struct.pack(f"<{len(b.u32)}I", *b.u32)),
@@ -371,7 +479,7 @@ def compile_model(src):
     while (header_size + len(body)) % 4:
         body += b"\0"
     total = header_size + len(body)
-    header = b"MIM2" + struct.pack("<HHIII", 1, 2, total, len(chunks), 0) + b"\0" * 12
+    header = b"MIM2" + struct.pack("<HHIII", 1, 3, total, len(chunks), 0) + b"\0" * 12
     return header + bytes(directory) + bytes(body)
 
 

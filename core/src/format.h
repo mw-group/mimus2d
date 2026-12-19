@@ -66,6 +66,31 @@ struct PhysIoRec { u32 param; float weight; u32 link; u32 flags; };
 enum : u32 { kAutoBlink = 1, kAutoBreath = 2, kAutoLook = 3, kAutoLip = 4 };
 struct AutoRec { u32 type; u32 param; float a, b, c, d; };
 
+// —— 动作与表情（1.3）——
+// 动作：若干条曲线，每条控制一个目标（参数、组的透明度、模型整体透明度）随时间怎么变。
+// 曲线由关键点组成，每个关键点占 kCurveStride 个 float：
+//   时间, 值, 这一段的类型(0 直线 / 1 阶梯 / 2 贝塞尔), 控制点1 时间, 控制点1 值, 控制点2 时间, 控制点2 值
+// “这一段”指从这个关键点到下一个关键点；最后一个关键点的类型和控制点不使用。
+constexpr u32 kCurveStride = 7;
+constexpr u32 kMotionLayers = 4;      // 同时混合的动作层数
+constexpr u32 kLayerSlots = 3;        // 每层：1 个当前动作 + 2 个正在淡出的
+constexpr u32 kMaxFired = 16;         // 一次 advance 里最多记多少个事件
+constexpr u32 kExprSlots = 4;         // 同时在淡入淡出的表情个数
+enum : u32 { kTargetParam = 0, kTargetGroup = 1, kTargetModel = 2 };
+enum : u32 { kSegLinear = 0, kSegStep = 1, kSegBezier = 2 };
+enum : u32 { kMotionLoop = 1 };
+struct MotionRec {
+    u32 name; float duration, fade_in, fade_out; u32 flags;
+    u32 curve_first, curve_count, event_first, event_count;
+};
+// fade_in / fade_out 为负 = 用动作自己的；否则这条曲线单独用这个秒数
+struct CurveRec { u32 target_kind, target, key_first, key_count; float fade_in, fade_out; };
+struct EventRec { float time; u32 name; };
+// 表情：一组“对参数做什么”。mode 0 相加、1 相乘、2 覆盖。
+enum : u32 { kExprAdd = 0, kExprMultiply = 1, kExprOverride = 2 };
+struct ExprRec { u32 name; float fade; u32 item_first, item_count; };
+struct ExprItemRec { u32 param, mode; float value; };
+
 struct MeshRec {
     u32 name; i32 parent; i32 group; u32 binding; u32 keyform_first; u32 vertex_count;
     u32 uv_first; u32 index_first; u32 index_count; u32 texture; u32 blend; u32 flags;
@@ -73,6 +98,11 @@ struct MeshRec {
 };
 
 static_assert(sizeof(FileHeader) == 32, "FileHeader");
+static_assert(sizeof(MotionRec) == 36, "MotionRec");
+static_assert(sizeof(CurveRec) == 24, "CurveRec");
+static_assert(sizeof(EventRec) == 8, "EventRec");
+static_assert(sizeof(ExprRec) == 16, "ExprRec");
+static_assert(sizeof(ExprItemRec) == 12, "ExprItemRec");
 static_assert(sizeof(AddRec) == 16, "AddRec");
 static_assert(sizeof(PhysRec) == 40, "PhysRec");
 static_assert(sizeof(PhysIoRec) == 16, "PhysIoRec");
