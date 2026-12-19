@@ -48,7 +48,7 @@ labels = {
     "BodyX": "移重心", "BodyZ": "身体倾斜", "Breath": "呼吸", "Phones": "耳机轻晃",
     "HeadX": "左右转脸", "HeadY": "抬头低头", "HeadZ": "歪头",
     "EyeOpenL": "左眼开合", "EyeOpenR": "右眼开合", "EyeBallX": "视线横移", "EyeBallY": "视线上下",
-    "BrowL": "左眉", "BrowR": "右眉", "MouthOpen": "嘴部开合",
+    "BrowL": "左眉", "BrowR": "右眉", "MouthOpen": "嘴部开合", "MouthForm": "嘴角（负 = 撇嘴，正 = 笑）",
     "FringeL": "左刘海", "FringeC": "中刘海", "FringeR": "右刘海和发夹",
     "HairSideL": "左鬓发", "HairSideR": "右鬓发", "Curl": "呆毛",
     "HairBack": "后发", "HairBack2": "后发·发梢",

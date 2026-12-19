@@ -152,6 +152,18 @@ def head_mesh(lid, origin, order):
         else:
             keys, kfs = [0, 0.6, 0.72, 1], [base(s(0.7), 0), base(s(0.7), 0), base(s(0.8), 1), base()]
         out.update(axes=[{"param": "MouthOpen", "keys": keys}], keyforms=kfs)
+        # 嘴角：素材里只有一种（微笑的）嘴形，靠变形把嘴角往下压、中间往上顶，做出平嘴和撇嘴；反过来就是笑得更开。
+        # 把嘴当成一条弧线：离中间越远移动越多，两端和中间方向相反。
+        mr = BY_ID["mouth_half"]["rect"]
+        mcx, mhw, depth = mr[0] + mr[2] / 2, mr[2] / 2, 0.021 * W
+        gain = 1.0 if lid == "mouth_closed" else 0.6        # 张着的嘴少变一些，否则牙齿和舌头会歪
+        def bend(v):
+            pts_out = []
+            for (x, y) in pts:
+                u = min(max((x - mcx) / mhw, -1.35), 1.35)
+                pts_out += [0.0, -v * depth * gain * (2 * u * u - 1) * (1.0 if v < 0 else 0.6)]
+            return {"points": pts_out}
+        adds.append({"axes": [{"param": "MouthForm", "keys": [-1, 0, 1], "smooth": True}], "keyforms": [bend(-1), bend(0), bend(1)]})
     elif lid == "blush":
         # 腮红：平时完全透明，Flush 越大越明显
         out.update(axes=[{"param": "Flush", "keys": [0, 1]}], keyforms=[base(o=0), base(o=1)])
@@ -200,7 +212,7 @@ P = lambda pid, lo, hi, default=0: {"id": pid, "min": lo, "max": hi, "default": 
 params = [P("BodyX", -1, 1), P("BodyZ", -3, 3), P("Breath", 0, 1),
           P("HeadX", -1, 1), P("HeadY", -1, 1), P("HeadZ", -5, 5),
           P("EyeOpenL", 0, 1, 1), P("EyeOpenR", 0, 1, 1), P("EyeBallX", -1, 1), P("EyeBallY", -1, 1),
-          P("BrowL", -1, 1), P("BrowR", -1, 1), P("MouthOpen", 0, 1)]
+          P("BrowL", -1, 1), P("BrowR", -1, 1), P("MouthOpen", 0, 1), P("MouthForm", -1, 1)]
 for s in STRANDS.values():
     params.append(P(s["param"], -1, 1))
     if s["two"]:
@@ -441,16 +453,19 @@ motions = [
 ]
 expressions = [
     {"id": "happy", "fade": 0.3, "items": [{"param": "Flush", "mode": "add", "value": 0.35},
+                                            {"param": "MouthForm", "mode": "add", "value": 0.8},
                                             {"param": "EyeOpenL", "mode": "multiply", "value": 0.7},
                                             {"param": "EyeOpenR", "mode": "multiply", "value": 0.7},
                                             {"param": "BrowL", "mode": "add", "value": -0.3},
                                             {"param": "BrowR", "mode": "add", "value": -0.3},
                                             {"param": "EyeBallY", "mode": "add", "value": 0.12}]},
     {"id": "surprised", "fade": 0.15, "items": [{"param": "Pale", "mode": "add", "value": 0.7},
+                                                 {"param": "MouthForm", "mode": "add", "value": -0.3},
                                                  {"param": "BrowL", "mode": "add", "value": -0.85},
                                                  {"param": "BrowR", "mode": "add", "value": -0.85},
                                                  {"param": "MouthOpen", "mode": "add", "value": 0.32}]},
-    {"id": "sleepy", "fade": 0.6, "items": [{"param": "EyeOpenL", "mode": "multiply", "value": 0.42},
+    {"id": "sleepy", "fade": 0.6, "items": [{"param": "MouthForm", "mode": "add", "value": -0.35},
+                                             {"param": "EyeOpenL", "mode": "multiply", "value": 0.42},
                                              {"param": "EyeOpenR", "mode": "multiply", "value": 0.42},
                                              {"param": "BrowL", "mode": "add", "value": 0.4},
                                              {"param": "BrowR", "mode": "add", "value": 0.4},
@@ -465,11 +480,13 @@ expressions = [
                                           {"param": "BrowL", "mode": "add", "value": -0.15},
                                           {"param": "BrowR", "mode": "add", "value": -0.15}]},
     {"id": "angry", "fade": 0.3, "items": [{"param": "Flush", "mode": "add", "value": 0.6},
+                                            {"param": "MouthForm", "mode": "add", "value": -1.0},
                                             {"param": "BrowL", "mode": "add", "value": 0.8},
                                             {"param": "BrowR", "mode": "add", "value": 0.8},
                                             {"param": "EyeOpenL", "mode": "multiply", "value": 0.82},
                                             {"param": "EyeOpenR", "mode": "multiply", "value": 0.82}]},
-    {"id": "serious", "fade": 0.3, "items": [{"param": "BrowL", "mode": "add", "value": 0.65},
+    {"id": "serious", "fade": 0.3, "items": [{"param": "MouthForm", "mode": "add", "value": -0.55},
+                                              {"param": "BrowL", "mode": "add", "value": 0.65},
                                               {"param": "BrowR", "mode": "add", "value": 0.65},
                                               {"param": "EyeOpenL", "mode": "multiply", "value": 0.86},
                                               {"param": "EyeOpenR", "mode": "multiply", "value": 0.86}]},
