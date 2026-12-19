@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""Morphe v02 的绑定：从 Codex 交付的分层 PNG 直接生成 Mimus2D 模型和图集。
+
+半身（bust）和全身（full）用同一套头部绑定，靠图层的名字认出每层是什么：
+  hair_back、hair_long_*、hair_side_*、fringe_*、hair_curl、hairpin_star、
+  face、ear_*、eye_*、eyelid_*、brow_*、nose、mouth_*、shadow_hair_on_face ……
+所有尺寸都按脸的宽度成比例，所以两套不同分辨率的素材不用分别调数。
+
+不改 Codex 的任何原始文件。全身的四肢关节位置沿用 v01 的关节表（那是关节的设计，不是素材）。
+
+用法：
+  python3 demo/morphe/rig_v02.py bust <半身素材目录> <输出 model.json> <输出 atlas.png>
+  python3 demo/morphe/rig_v02.py full <全身素材目录> <输出 model.json> <输出 atlas.png> <v01 的 model.json>
+"""
+import json
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tools"))
+from mimusrig import (Head, flat, joint_blend_add, make_mesh, offset_add, pack_atlas,  # noqa: E402
+                      squash_y, swing_add, swing_delta)
+
+kind, src = sys.argv[1], pathlib.Path(sys.argv[2])
+meta = json.loads((src / "layers.json").read_text(encoding="utf-8"))
+LAYERS = meta["layers"]
+BY_ID = {l["id"]: l for l in LAYERS}
+ATLAS_SIZE = 4096 if kind == "bust" else 2048
+atlas_img, ATLAS = pack_atlas(LAYERS, src, ATLAS_SIZE)
+
+face = BY_ID["face"]["rect"]
+W = float(face[2])                                   # 脸的宽度：所有尺寸的基准
+head = Head(center=(face[0] + face[2] / 2, face[1] + face[3] * 0.5), radius=0.71 * W, yaw_deg=17, pitch_deg=11)
+R = head.r
+
+# —— 每类图层的前后位置：(相对头部半径的深度, 是否贴着头的曲面) ——
+DEPTH = [
+    # 耳朵只比脸的侧缘略靠后：设得太靠后的话，抬头低头时耳朵会和脸错开一大截
+    ("hair_back", -0.38, False), ("hair_long_", -0.26, False), ("ear_", -0.06, False),
+    ("face", 0.0, True),
+    ("eye_", 0.023, True), ("eyelid_", 0.03, True), ("brow_", 0.04, True),
+    ("nose", 0.115, True), ("mouth_", 0.03, True), ("shadow_hair_on_face", 0.015, True),
+    ("hair_side_", 0.06, True), ("fringe_", 0.11, True), ("hairpin_star", 0.13, True), ("hair_curl", 0.08, True),
+]
+
+
+def role(lid):
+    for prefix, depth, curved in DEPTH:
+        if lid == prefix or lid.startswith(prefix):
+            return depth * R, curved
+    return None
+
+
+def bottom(lid):
+    r = BY_ID[lid]["rect"]
+    return r[1] + r[3]
+
+
+def strand(lid, param, amp, top=0.12, two=False, **phys):
+    """一束头发：(参数名, 不动的那端 y, 长度, 发梢最大位移, 是否两节, 物理参数)。"""
+    r = BY_ID[lid]["rect"]
+    root = r[1] + r[3] * top
+    return {"param": param, "root": root, "length": bottom(lid) - root, "amp": amp * W, "two": two, **phys}
+
+
+def long_strand(lid, param, **phys):
+    """长发：根在 Codex 标的参考点（收进后发下面的位置）。"""
+    r = BY_ID[lid]["rect"]
+    root = BY_ID[lid]["pivot"][1]
+    return {"param": param, "root": root, "length": r[1] + r[3] - root, "amp": 0.13 * W, "two": True, **phys}
+
+
+# period：自己来回晃一次的秒数；damping：越大停得越快；scale：甩到头时参数走多少；wind：受风程度
+STRANDS = {
+    "hair_back": strand("hair_back", "HairBack", 0.10, two=True, period=1.25, damping=1.6, scale=1.8, wind=60),
+    "hair_long_L_outer": long_strand("hair_long_L_outer", "HairLongLOut", period=1.50, damping=1.25, scale=1.9, wind=95),
+    "hair_long_L_inner": long_strand("hair_long_L_inner", "HairLongLIn", period=1.36, damping=1.4, scale=1.8, wind=80),
+    "hair_long_R_outer": long_strand("hair_long_R_outer", "HairLongROut", period=1.44, damping=1.3, scale=1.9, wind=95),
+    "hair_long_R_inner": long_strand("hair_long_R_inner", "HairLongRIn", period=1.30, damping=1.45, scale=1.8, wind=80),
+    "hair_side_L": strand("hair_side_L", "HairSideL", 0.056, top=0.15, period=0.78, damping=2.6, scale=1.5, wind=40),
+    "hair_side_R": strand("hair_side_R", "HairSideR", 0.056, top=0.15, period=0.72, damping=2.8, scale=1.5, wind=40),
+    "fringe_L": strand("fringe_L", "FringeL", 0.042, top=0.18, period=0.62, damping=3.2, scale=1.4, wind=30),
+    "fringe_C": strand("fringe_C", "FringeC", 0.050, top=0.10, period=0.55, damping=3.0, scale=1.5, wind=34),
+    "fringe_R": strand("fringe_R", "FringeR", 0.042, top=0.18, period=0.66, damping=3.3, scale=1.4, wind=30),
+}
+CURL = {"param": "Curl", "period": 0.50, "damping": 1.8, "scale": 1.6, "wind": 50}
+
+
+def strand_adds(pts, s, gain=1.0):
+    adds = [swing_add(pts, s["param"], s["root"], s["length"], s["amp"] * gain)]
+    if s["two"]:   # 下半段另有一个参数，由摆锤链的第二节带动，发梢比发根晚一拍
+        adds.append(swing_add(pts, s["param"] + "2", s["root"], s["length"], s["amp"] * 0.9 * gain, start=0.45, power=1.3))
+    return adds
+
+
+# —— 头部各层 ——
+def head_mesh(lid, origin, order):
+    L = BY_ID[lid]
+    depth, curved = role(lid)
+    big = lid in ("face", "hair_back") or lid.startswith("fringe_") or lid.startswith("hair_long_")
+    pts, uvs, idx = make_mesh(src / L["file"], L["rect"], ATLAS[lid], ATLAS_SIZE, target_cells=14 if big else 9)
+    out = {"id": lid, "parent": "Head", "texture": 0, "uvs": uvs, "indices": idx}
+    base = lambda p=pts, o=1: {"opacity": o, "order": order, "points": flat(p, origin)}
+    adds = head.turn_adds(pts, depth, curved)
+    side = lid[-1] if lid[-2:] in ("_L", "_R") else ""
+    rect = L["rect"]
+
+    if lid.startswith("eye_") or lid.startswith("eyelid_"):
+        white = BY_ID["eye_white_" + side]["rect"]
+        closed = BY_ID["eye_closed_" + side]["rect"]
+        line = closed[1] + closed[3] / 2           # 闭眼时眼缝所在的高度
+        eye = {"param": "EyeOpen" + side, "keys": [0, 0.15, 1]}
+        if lid.startswith("eye_white"):
+            # 0.15 时眼白已经完全合上（眼珠和高光靠它做遮罩，一起消失）；
+            # 0.15 → 0 这一小段只做“上眼皮换成闭眼线”的交接
+            shut = squash_y(pts, line, 0.02)
+            out.update(axes=[eye], keyforms=[base(shut), base(shut), base()])
+        elif lid.startswith("eye_iris") or lid.startswith("eye_highlight"):
+            # 高光只跟着眼珠走一部分：眼珠转动时反光点滞后，眼睛才像是湿润的球面
+            k = 1.0 if lid.startswith("eye_iris") else 0.45
+            out.update(keyforms=[base()], masks=["eye_white_" + side])
+            adds.append(offset_add(pts, "EyeBallX", white[2] * 0.15 * k, 0))
+            adds.append(offset_add(pts, "EyeBallY", 0, white[3] * 0.13 * k))
+        elif lid.startswith("eyelid_upper"):
+            drop = line - (rect[1] + rect[3] * 0.62)
+            low = squash_y(pts, rect[1] + rect[3], 0.55, drop)
+            out.update(axes=[eye], keyforms=[base(low, 0), base(low, 1), base()])
+        elif lid.startswith("eyelid_lower"):
+            up = squash_y(pts, line, 0.7, -0.007 * W)
+            out.update(axes=[eye], keyforms=[base(up, 0), base(up, 1), base()])
+        else:   # eye_closed
+            out.update(axes=[eye], keyforms=[base(o=1), base(o=0), base(o=0)])
+    elif lid.startswith("brow_"):
+        out.update(keyforms=[base()])
+        adds.append(offset_add(pts, "Brow" + side, 0, 0.028 * W))      # 参数为负 = 眉毛抬起
+    elif lid.startswith("mouth_"):
+        top = BY_ID["mouth_half"]["rect"][1]
+        s = lambda f: squash_y(pts, top, f)
+        if lid == "mouth_closed":
+            keys, kfs = [0, 0.12, 0.22, 1], [base(), base(), base(o=0), base(o=0)]
+        elif lid == "mouth_half":
+            keys = [0, 0.12, 0.45, 0.68, 0.8, 1]
+            kfs = [base(s(0.45), 0), base(s(0.6), 1), base(s(1.0), 1), base(s(1.15), 1),
+                   base(s(1.15), 0), base(s(1.15), 0)]
+        else:
+            keys, kfs = [0, 0.6, 0.72, 1], [base(s(0.7), 0), base(s(0.7), 0), base(s(0.8), 1), base()]
+        out.update(axes=[{"param": "MouthOpen", "keys": keys}], keyforms=kfs)
+    else:
+        out.update(keyforms=[base()])
+        if lid in STRANDS:
+            adds += strand_adds(pts, STRANDS[lid])
+        elif lid == "hairpin_star":
+            # 发夹别在右侧刘海上：用和右刘海完全相同的摆动，才不会和头发错开
+            adds += strand_adds(pts, STRANDS["fringe_R"])
+        elif lid == "shadow_hair_on_face":
+            # 投影是三束刘海共同落下的：各跟三分之一
+            for f in ("fringe_L", "fringe_C", "fringe_R"):
+                adds += strand_adds(pts, STRANDS[f], gain=1 / 3)
+        elif lid == "hair_curl":
+            adds.append(swing_add(pts, "Curl", bottom(lid), rect[3], 0.085 * W, upward=True, power=1.3))
+    out["adds"] = adds
+    return out
+
+
+def plain_mesh(lid, parent, origin, order, cells=9):
+    L = BY_ID[lid]
+    pts, uvs, idx = make_mesh(src / L["file"], L["rect"], ATLAS[lid], ATLAS_SIZE, target_cells=cells)
+    return pts, {"id": lid, "parent": parent, "texture": 0, "uvs": uvs, "indices": idx,
+                 "keyforms": [{"order": order, "points": flat(pts, origin)}], "adds": []}
+
+
+P = lambda pid, lo, hi, default=0: {"id": pid, "min": lo, "max": hi, "default": default}
+params = [P("BodyX", -1, 1), P("BodyZ", -3, 3), P("Breath", 0, 1),
+          P("HeadX", -1, 1), P("HeadY", -1, 1), P("HeadZ", -5, 5),
+          P("EyeOpenL", 0, 1, 1), P("EyeOpenR", 0, 1, 1), P("EyeBallX", -1, 1), P("EyeBallY", -1, 1),
+          P("BrowL", -1, 1), P("BrowR", -1, 1), P("MouthOpen", 0, 1)]
+for s in STRANDS.values():
+    params.append(P(s["param"], -1, 1))
+    if s["two"]:
+        params.append(P(s["param"] + "2", -1, 1))
+params += [P("Curl", -1, 1), P("Phones", -1, 1)]
+
+deformers, meshes = [], []
+
+if kind == "bust":
+    # —— 半身的身体：Body（重心、倾斜）→ Upper（随呼吸起伏）→ Head（歪头）——
+    body = BY_ID["body"]["rect"]
+    base_pt = (body[0] + body[2] / 2, body[1] + body[3])          # 画面下沿的中点：身体绕它倾斜
+    neck = BY_ID["neck"]["pivot"]
+    shift = 0.042 * W
+    deformers.append({"id": "Body", "type": "pivot",
+                      "axes": [{"param": "BodyX", "keys": [-1, 0, 1]}, {"param": "BodyZ", "keys": [-3, 0, 3]}],
+                      "keyforms": [{"origin": [base_pt[0] + shift * x, base_pt[1]], "angle": 0.45 * z}
+                                   for z in (-3, 0, 3) for x in (-1, 0, 1)]})
+    upper = (neck[0], neck[1])
+    deformers.append({"id": "Upper", "type": "pivot", "parent": "Body",
+                      "keyforms": [{"origin": [upper[0] - base_pt[0], upper[1] - base_pt[1]]}],
+                      "adds": [{"axes": [{"param": "Breath", "keys": [0, 1]}],
+                                "keyforms": [{}, {"origin": [0, -0.012 * W]}]}]})
+    deformers.append({"id": "Head", "type": "pivot", "parent": "Upper",
+                      "axes": [{"param": "HeadZ", "keys": [-5, 0, 5]}],
+                      "keyforms": [{"origin": [0, 0], "angle": a} for a in (-5, 0, 5)]})
+    HEAD_ORIGIN = upper
+    for L in LAYERS:
+        lid, order = L["id"], L["order"]
+        if role(lid):
+            meshes.append(head_mesh(lid, HEAD_ORIGIN, order))
+        elif lid == "body":
+            pts, m = plain_mesh(lid, "Body", base_pt, order, cells=12)
+            # 呼吸：越靠上的地方抬得越多，胸口略微变宽
+            lift = []
+            for (x, y) in pts:
+                up = min(max((body[1] + body[3] - y) / body[3], 0), 1) ** 1.2
+                lift += [(x - base_pt[0]) * 0.008 * up, -0.02 * W * up]
+            m["adds"].append({"axes": [{"param": "Breath", "keys": [0, 1]}],
+                              "keyforms": [{"points": [0.0] * len(lift)}, {"points": lift}]})
+            meshes.append(m)
+        else:   # 脖子、领子、耳机：跟着上半身
+            pts, m = plain_mesh(lid, "Upper", upper, order)
+            if lid.startswith("headphone_") and lid != "headphone_band":
+                m["adds"].append(offset_add(pts, "Phones", 0.012 * W, 0))
+            meshes.append(m)
+    extra_auto = []
+else:
+    # —— 全身：四肢的关节表沿用 v01；头上各层和所有网格重新生成 ——
+    v01 = json.loads(pathlib.Path(sys.argv[5]).read_text(encoding="utf-8"))
+    joints = {d["id"]: d for d in v01["deformers"]}
+    defaults = {p["id"]: p["default"] for p in v01["params"]}
+
+    def origin_of(did):
+        x = y = 0.0
+        d = joints[did]
+        while d:
+            i, stride = 0, 1
+            for a in d.get("axes", []):
+                keys = a["keys"]
+                i += min(range(len(keys)), key=lambda k: abs(keys[k] - defaults[a["param"]])) * stride
+                stride *= len(keys)
+            x += d["keyforms"][i]["origin"][0]
+            y += d["keyforms"][i]["origin"][1]
+            d = joints.get(d.get("parent"))
+        return x, y
+
+    for d in v01["deformers"]:
+        if d["id"] == "Features":
+            continue
+        if d["id"] == "Head":      # 只留歪头
+            strides, s = {}, 1
+            for a in d["axes"]:
+                strides[a["param"]] = s
+                s *= len(a["keys"])
+            mid = sum(strides[a["param"]] * (len(a["keys"]) // 2) for a in d["axes"] if a["param"] != "HeadZ")
+            z = next(a for a in d["axes"] if a["param"] == "HeadZ")
+            d = dict(d, axes=[z], keyforms=[d["keyforms"][mid + k * strides["HeadZ"]] for k in range(len(z["keys"]))])
+        deformers.append(d)
+    limb_params = [p for p in v01["params"] if p["id"][:-1] in
+                   ("Arm", "Elbow", "Wrist", "Thigh", "Knee", "Ankle", "Foot", "Lift")]
+    params += limb_params
+
+    # 每个图层挂在哪个关节上
+    PARENT = {"hips": "Hips", "waist": "Hips", "body": "Chest", "neck": "Neck", "collar": "Breathing",
+              "headphone_band": "Headset", "headphone_L": "Headset", "headphone_R": "Headset", "bracelet": "WristR"}
+    for s in ("L", "R"):
+        PARENT.update({f"upper_arm_{s}": f"Shoulder{s}", f"forearm_{s}": f"Elbow{s}", f"sleeve_{s}": f"Elbow{s}",
+                       f"hand_{s}": f"Wrist{s}", f"thigh_{s}": f"Thigh{s}", f"shin_{s}": f"Knee{s}",
+                       f"ankle_{s}": f"Ankle{s}", f"foot_{s}": f"Foot{s}"})
+    # 靠近关节的一小段不跟着转（留在上一段肢体里面）：(关节参数, 过渡带的长度)
+    BLEND = {"shin": ("Knee", 0.2 * W), "forearm": ("Elbow", 0.12 * W)}
+    HEAD_ORIGIN = origin_of("Head")
+    for L in LAYERS:
+        lid, order = L["id"], L["order"]
+        if role(lid):
+            meshes.append(head_mesh(lid, HEAD_ORIGIN, order))
+            continue
+        parent = PARENT[lid]
+        o = origin_of(parent)
+        pts, m = plain_mesh(lid, parent, o, order, cells=12 if lid in ("body", "hips") else 9)
+        stem, side = (lid[:-2], lid[-1]) if lid[-2:] in ("_L", "_R") else (lid, "")
+        if stem in BLEND:
+            pname, band = BLEND[stem]
+            keys = next(a["keys"] for a in joints[parent]["axes"] if a["param"] == pname + side)
+            angles = [k.get("angle", 0) for k in joints[parent]["keyforms"]]   # 这个关节只有一根轴
+            m["adds"].append(joint_blend_add(pts, o, pname + side, keys, band, angles=angles))
+        if lid == "body":   # 呼吸时胸口略微鼓起（整体的上下起伏由 Breathing 关节负责）
+            r = L["rect"]
+            puff = []
+            for (x, y) in pts:
+                up = min(max((r[1] + r[3] - y) / r[3], 0), 1)
+                bell = up * (1 - up) * 4
+                puff += [(x - (r[0] + r[2] / 2)) * 0.015 * bell, 0.0]
+            m["adds"].append({"axes": [{"param": "Breath", "keys": [0, 1]}],
+                              "keyforms": [{"points": [0.0] * len(puff)}, {"points": puff}]})
+        meshes.append(m)
+    extra_auto = []
+
+# —— 物理：每束头发一条摆锤链 ——
+DRIVE = [{"param": "HeadX", "weight": 30}, {"param": "HeadZ", "weight": 20},
+         {"param": "BodyX", "weight": 45}, {"param": "BodyZ", "weight": 12}]
+
+
+def chain(s):
+    outs = [{"param": s["param"], "link": 1, "scale": s["scale"]}]
+    if s.get("two"):
+        outs.append({"param": s["param"] + "2", "link": 2, "scale": s["scale"] * 0.55, "relative": True})
+    return {"id": s["param"], "links": 2 if s.get("two") else 1, "length": 100, "period": s["period"],
+            "damping": s["damping"], "wind": s["wind"], "inputs": DRIVE, "outputs": outs}
+
+
+physics = [chain(s) for s in STRANDS.values()] + [chain(CURL)]
+physics.append({"id": "Phones", "links": 1, "length": 100, "period": 0.7, "damping": 4.0, "wind": 0,
+                "inputs": [{"param": "BodyX", "weight": 45}, {"param": "BodyZ", "weight": 12}],
+                "outputs": [{"param": "Phones", "link": 1, "scale": 1.6}]})
+
+auto = [
+    {"type": "blink", "param": "EyeOpenL", "min": 2.2, "max": 5.5, "double": 0.18},
+    {"type": "blink", "param": "EyeOpenR"},
+    {"type": "breath", "param": "Breath", "amount": 1, "period": 3.7},
+    # 跟随：眼睛快，头慢一些并且略微冲过头再回来，身体最慢
+    {"type": "look", "param": "EyeBallX", "x": 0.78, "speed": 24, "damping": 0.95},
+    {"type": "look", "param": "EyeBallY", "y": 0.78, "speed": 24, "damping": 0.95},
+    {"type": "look", "param": "HeadX", "x": 0.72, "speed": 6.5, "damping": 0.8},
+    {"type": "look", "param": "HeadY", "y": 0.6, "speed": 6.5, "damping": 0.8},
+    {"type": "look", "param": "BodyX", "x": 0.16, "speed": 2.0, "damping": 1.0},
+    {"type": "lip", "param": "MouthOpen", "gain": 1, "speed": 46},
+] + extra_auto
+
+model = {"canvas": {"width": meta["canvas"]["width"], "height": meta["canvas"]["height"]}, "textures": 1,
+         "params": params, "deformers": deformers, "meshes": meshes, "physics": physics, "auto": auto}
+pathlib.Path(sys.argv[3]).write_text(json.dumps(model), encoding="utf-8")
+atlas_img.save(sys.argv[4])
+info = {"kind": kind, "faceWidth": W, "head": [head.cx, head.cy], "layers": {l["id"]: l.get("name", "") for l in LAYERS}}
+pathlib.Path(sys.argv[3]).with_suffix(".info.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+print(f"{kind}: 图层 {len(LAYERS)}，网格 {len(meshes)}，顶点 {sum(len(m['uvs']) // 2 for m in meshes)}，"
+      f"参数 {len(params)}，变形器 {len(deformers)}，物理链 {len(physics)}；脸宽 {W:.0f}，图集 {ATLAS_SIZE}")
