@@ -38,6 +38,12 @@ bool range_ok(u64 first, u64 count, u64 total) { return first <= total && count 
 // 解析并校验。成功后 m 里的只读视图都可以放心使用。
 int32_t parse(const void* vdata, u32 size, mimus_model* m) {
     const u8* data = (const u8*)vdata;
+    // 先把整个结构清零：调用方给的是栈上没初始化的内存，后面只填“文件里有什么”，
+    // 运行状态（眨眼的时刻、口型、物理……）不清零的话，初始值就是栈上碰巧留下的东西。
+    {
+        volatile u8* z = (volatile u8*)m;
+        for (u64 i = 0; i < sizeof(*m); i++) z[i] = 0;
+    }
     if (!data) return MIMUS_ERR_TOO_SMALL;
     if ((uintptr_t)data & 3) return MIMUS_ERR_ALIGN;
     if (is_sealed(data, size)) {
