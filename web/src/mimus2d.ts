@@ -265,6 +265,8 @@ export interface DrawOptions {
   offsetY?: number;
   opacity?: number;
   wireframe?: boolean;
+  /** 只画这一个网格（不透明、不带遮罩），用来单独检查图层 */
+  solo?: number;
 }
 
 export class MimusRenderer {
@@ -414,7 +416,8 @@ export class MimusRenderer {
     const cx = model.width / 2 - (opt.offsetX ?? 0), cy = model.height / 2 - (opt.offsetY ?? 0);
     const xform = [sx, sy, -cx * sx, -cy * sy];
     const globalOpacity = opt.opacity ?? 1;
-    const order = model.renderOrder();
+    const solo = opt.solo ?? -1;
+    const order = solo >= 0 ? new Uint32Array([solo]) : model.renderOrder();
     this.drawCalls = 0;
 
     gl.useProgram(this.prog);
@@ -435,7 +438,7 @@ export class MimusRenderer {
     for (let k = 0; k < order.length; k++) {
       const i = order[k];
       const key = this.maskKey[i];
-      if (!key || used.has(key) || model.opacity(i) <= 0) continue;
+      if (solo >= 0 || !key || used.has(key) || model.opacity(i) <= 0) continue;
       used.add(key);
       const t = this.maskTarget(key, W, H);
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
@@ -451,14 +454,14 @@ export class MimusRenderer {
     gl.viewport(0, 0, W, H);
     for (let k = 0; k < order.length; k++) {
       const i = order[k];
-      const o = model.opacity(i) * globalOpacity;
+      const o = solo >= 0 ? 1 : model.opacity(i) * globalOpacity;
       if (o <= 0) continue;
       const mesh = model.meshes[i];
       if (mesh.blend === BLEND_ADD) gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
       else if (mesh.blend === BLEND_MULTIPLY) gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
       else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       let maskMode = 0;
-      const key = this.maskKey[i];
+      const key = solo >= 0 ? '' : this.maskKey[i];
       if (key) {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, this.maskTargets.get(key)!.tex);
@@ -474,7 +477,7 @@ export class MimusRenderer {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       for (let k = 0; k < order.length; k++) {
         const i = order[k];
-        if (model.opacity(i) <= 0) continue;
+        if (solo < 0 && model.opacity(i) <= 0) continue;
         this.bindMesh(i);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.lineBuf[i]);
         gl.drawElements(gl.LINES, this.lineCount[i], gl.UNSIGNED_SHORT, 0);
