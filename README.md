@@ -14,6 +14,9 @@
 | `web/src/mimus2d.ts` | 网页框架层：加载核心和模型，WebGL 绘制 |
 | `web/demo.html` | 演示页，**双击即可打开**（核心、模型、贴图都内嵌在里面） |
 | `demo/` | 生成占位角色的脚本（程序画的测试图） |
+| `web/morphe.html` | Morphe 接入测试页，**双击即可打开** |
+| `web/src/motion.ts` | 动画小工具：弹簧、平滑噪声、眨眼（暂时在框架层） |
+| `demo/morphe/` | Morphe 的派生绑定脚本和素材评估 `ASSET_REVIEW.md` |
 | `docs/` | 架构与文件格式说明 |
 
 ## 构建与测试
