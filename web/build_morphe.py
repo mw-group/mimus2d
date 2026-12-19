@@ -16,7 +16,7 @@ src = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else root.parent / "codex/a
 if not (src / "model.json").exists():
     sys.exit(f"找不到 Codex 的素材目录: {src}")
 
-subprocess.run(["python3", str(root / "demo/morphe/rebind.py"), str(src / "model.json"), str(build / "morphe.json")], check=True)
+subprocess.run(["python3", str(root / "demo/morphe/rig_v01.py"), str(src), str(build / "morphe.json")], check=True)
 subprocess.run(["python3", str(root / "tools/mimusc.py"), str(build / "morphe.json"), str(build / "morphe.mimus")], check=True)
 
 layers = json.loads((src / "layers.json").read_text(encoding="utf-8"))

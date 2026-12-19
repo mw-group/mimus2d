@@ -18,6 +18,7 @@
 | `web/src/motion.ts` | 动画小工具：弹簧、平滑噪声、眨眼（暂时在框架层） |
 | `demo/morphe/` | Morphe 的派生绑定脚本和素材评估 `ASSET_REVIEW.md` |
 | `docs/` | 架构、文件格式、功能列表、安全处理（`SECURITY.md`） |
+| `tools/mimusrig.py` | 自动绑定函数库：铺网格、按深度转头、头发摆动（只在我们自己这边运行） |
 | `tools/mimus_seal.py` | 把模型或贴图加密封装（只在我们自己这边运行） |
 | `keys/` | 项目密钥，**不进 git** |
 
