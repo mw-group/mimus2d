@@ -1,32 +1,18 @@
 #!/usr/bin/env python3
-"""把 WASM 核心、占位模型、贴图和脚本内嵌成一个可以直接双击打开的 web/demo.html。
-先运行过 ./build.sh 的前半部分（生成 build/mimus2d_core.wasm）。"""
-import base64
-import pathlib
+"""生成 web/demo.html：占位角色的演示页，双击即可打开。
+核心用发布版（只接受封装文件、导出名已替换），模型和贴图都用项目密钥封装。
+需要先运行过 ./build.sh 的前半部分。"""
 import subprocess
 
-root = pathlib.Path(__file__).resolve().parent.parent
-build = root / "build"
-web = root / "web"
+from buildlib import b64, build, bundle, fill, root, sealed
 
 subprocess.run(["python3", str(root / "demo/make_placeholder.py"),
                 str(build / "placeholder.json"), str(build / "placeholder.png")], check=True)
 subprocess.run(["python3", str(root / "tools/mimusc.py"),
                 str(build / "placeholder.json"), str(build / "placeholder.mimus")], check=True)
-subprocess.run(["npx", "tsc", "-p", "."], cwd=web, check=True)
-subprocess.run(["npx", "esbuild", "demo/demo.ts", "--bundle", "--format=iife", "--target=es2019",
-                "--minify", f"--outfile={build / 'demo.js'}", "--log-level=warning"], cwd=web, check=True)
-
-
-def b64(p):
-    return base64.b64encode(p.read_bytes()).decode("ascii")
-
-
-html = (web / "demo/template.html").read_text(encoding="utf-8")
-html = (html.replace("__WASM__", b64(build / "mimus2d_core.wasm"))
-            .replace("__MODEL__", b64(build / "placeholder.mimus"))
-            .replace("__TEXTURE__", b64(build / "placeholder.png"))
-            .replace("__SCRIPT__", (build / "demo.js").read_text(encoding="utf-8").replace("</script", "<\\/script")))
-out = web / "demo.html"
-out.write_text(html, encoding="utf-8")
-print(f"{out.relative_to(root)}: {out.stat().st_size} 字节")
+fill("demo/template.html", "demo.html", {
+    "__WASM__": b64(build / "mimus2d_core_release.wasm"),
+    "__MODEL__": b64(sealed("model", build / "placeholder.mimus")),
+    "__TEXTURE__": b64(sealed("texture", build / "placeholder.png")),
+    "__SCRIPT__": bundle("demo/demo.ts", "demo.js"),
+})

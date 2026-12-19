@@ -17,13 +17,15 @@
 | `web/morphe.html` | Morphe 接入测试页，**双击即可打开** |
 | `web/src/motion.ts` | 动画小工具：弹簧、平滑噪声、眨眼（暂时在框架层） |
 | `demo/morphe/` | Morphe 的派生绑定脚本和素材评估 `ASSET_REVIEW.md` |
-| `docs/` | 架构与文件格式说明 |
+| `docs/` | 架构、文件格式、功能列表、安全处理（`SECURITY.md`） |
+| `tools/mimus_seal.py` | 把模型或贴图加密封装（只在我们自己这边运行） |
+| `keys/` | 项目密钥，**不进 git** |
 
 ## 构建与测试
 
     ./build.sh          # 原生测试 + WASM 构建 + WASM 对比测试
 
-需要 clang（带 wasm32 目标）、wasm-ld、g++、python3（带 Pillow）、node。
+需要 clang（带 wasm32 目标）、wasm-ld、g++、python3（带 Pillow 和 cryptography）、node。
 演示页还需要先在 `web/` 里运行一次 `npm install`。
 
 只想看效果不需要构建：直接打开 `web/demo.html`。

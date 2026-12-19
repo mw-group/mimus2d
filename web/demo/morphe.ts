@@ -4,7 +4,7 @@ import { MorpheDriver } from './morphe_driver';
 
 declare const MIMUS_WASM_B64: string;
 declare const MIMUS_MODEL_B64: string;
-declare const MIMUS_TEXTURE_URL: string;
+declare const MIMUS_TEXTURE_B64: string;
 declare const MORPHE_LABELS: Record<string, string>;
 declare const MORPHE_LAYERS: Record<string, string>;
 
@@ -43,9 +43,13 @@ async function main(): Promise<void> {
 
   const core = await MimusCore.load(bytes(MIMUS_WASM_B64));
   const model = core.createModel(bytes(MIMUS_MODEL_B64));
+  // 贴图也是封装过的：由核心解开后再交给浏览器解码
+  const png = new Blob([core.unsealTexture(bytes(MIMUS_TEXTURE_B64)) as BlobPart], { type: 'image/png' });
+  const url = URL.createObjectURL(png);
   const img = new Image();
-  img.src = MIMUS_TEXTURE_URL;
+  img.src = url;
   await img.decode();
+  URL.revokeObjectURL(url);
   const renderer = new MimusRenderer(gl, model, [img]);
   const driver = new MorpheDriver();
 
