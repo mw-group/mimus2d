@@ -18,7 +18,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tools"))
-from mimusrig import (Head, flat, glue_pairs, joint_blend_add, make_mesh, offset_add, pack_atlas,  # noqa: E402
+from mimusrig import (Head, flat, glue_pairs, joint_blend_add, joint_follow_add, make_mesh, offset_add, pack_atlas,  # noqa: E402
                       squash_y, swing_add, swing_delta)
 
 kind, src = sys.argv[1], pathlib.Path(sys.argv[2])
@@ -301,6 +301,9 @@ else:
              "upper_arm": ("Arm", 0.3 * W), "thigh": ("Thigh", 0.3 * W), "hand": ("Wrist", 0.12 * W),
              "ankle": ("Ankle", 0.14 * W), "foot": ("Foot", 0.1 * W)}
     TORSO = ("body", "collar", "neck", "headphone_band", "headphone_L", "headphone_R")
+    # 前臂伸过手腕的那一小截跟着手转：否则手一弯，前臂末端的轮廓线会和手的轮廓线错开一个小台阶
+    FOLLOW = {"forearm": "Wrist"}          # 图层 → 它末端的关节
+    FOLLOW_BAND = {"forearm": "hand"}      # 用哪个图层的过渡带宽度
     HEAD_ORIGIN = origin_of("Head")
     PTS = {}       # 每个身体图层的顶点（画布坐标），配粘合的顶点对用
     for L in LAYERS:
@@ -324,6 +327,13 @@ else:
                 step *= len(a["keys"])
             angles = [joints[parent]["keyforms"][k * step].get("angle", 0) for k in range(len(keys))]
             m["adds"].append(joint_blend_add(pts, o, pname + side, keys, band, angles=angles))
+        if stem in FOLLOW:
+            # 这一段伸过下一个关节的那一小截跟着下一段转（和下一段的 BLEND 用同一个过渡带）
+            child = FOLLOW[stem] + side
+            caxis = joints[child]["axes"][0]
+            cangles = [k.get("angle", 0) for k in joints[child]["keyforms"]][:len(caxis["keys"])]
+            m["adds"].append(joint_follow_add(pts, origin_of(child), caxis["param"], caxis["keys"],
+                                              BLEND[FOLLOW_BAND[stem]][1], angles=cangles))
         if lid in TORSO:
             m["adds"].append(torso_turn_add(pts, BY_ID["body"]["rect"]))
         if lid == "body":   # 呼吸时胸口略微鼓起（整体的上下起伏由 Breathing 关节负责）

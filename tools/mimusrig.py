@@ -203,6 +203,33 @@ def joint_blend_add(pts, joint, param, keys, band, toward=(0.0, -1.0), angles=No
     return {"axes": [{"param": param, "keys": list(keys)}], "keyforms": kfs}
 
 
+def joint_follow_add(pts, joint, param, keys, band, toward=(0.0, -1.0), angles=None):
+    """joint_blend_add 的另一半：让上一段肢体伸过关节的那一小截跟着下一段一起转。
+
+    生活里的例子：手腕弯的时候，前臂最末端贴着手的那一圈皮肤是跟着手走的。
+    joint_blend_add 让“下一段靠近关节的部分少转”，这个函数让“上一段伸过关节的部分跟着转”，
+    两边用的是同一条“离关节多远转多少”的曲线，所以两个图层在重叠的地方形状始终一致，
+    轮廓线不会在关节处错开一个小台阶。
+
+    pts：上一段肢体的网格点；joint：关节位置；param/keys/angles：关节的参数、关键值和对应的角度；
+    band、toward 和 joint_blend_add 用同一组值。
+    """
+    tx, ty = toward
+    kfs = []
+    for deg in (angles if angles is not None else keys):
+        out = []
+        for (x, y) in pts:
+            dx, dy = x - joint[0], y - joint[1]
+            along = dx * tx + dy * ty                      # 往上一段肢体方向离关节多远（过了关节为负）
+            u = min(max(along / band, 0.0), 1.0)
+            w = 1 - u * u * (3 - 2 * u)                    # 过了关节 = 1（完全跟着转），往回 band 以内逐渐减到 0
+            a = math.radians(deg * w)
+            out.append(dx * math.cos(a) - dy * math.sin(a) - dx)
+            out.append(dx * math.sin(a) + dy * math.cos(a) - dy)
+        kfs.append({"points": out})
+    return {"axes": [{"param": param, "keys": list(keys)}], "keyforms": kfs}
+
+
 # —— 小工具 ——
 
 def flat(pts, origin=(0.0, 0.0)):
