@@ -45,6 +45,10 @@ def basic():
                           {"points": [0, 0, 200, 0, 0, 200, 300, 300]}]},
             {"id": "pivInLat", "type": "pivot", "parent": "lat",
              "keyforms": [{"origin": [0.5, 0.5]}]},
+            # 叠加：A 把原点右移 10 并转 90 度
+            {"id": "pivAdd", "type": "pivot", "keyforms": [{"origin": [300, 300]}],
+             "adds": [{"axes": [{"param": "A", "keys": [0, 1]}],
+                       "keyforms": [{}, {"origin": [10, 0], "angle": 90}]}]},
         ],
         "meshes": [
             {"id": "m_plain", "uvs": TRI_UV, "indices": TRI_IDX,
@@ -52,6 +56,13 @@ def basic():
              "keyforms": plain_kf},
             tri("m_piv", [10, 0, 0, 10, 0, 0], parent="piv", order=1),
             tri("m_piv2", [1, 0, 0, 0, 0, 1], parent="piv2", order=2),
+            # 叠加：A 把每个顶点右移 5，B 把每个顶点下移 7，互不干扰
+            tri("m_add", [0, 0, 10, 0, 0, 10], order=2.5,
+                adds=[{"axes": [{"param": "A", "keys": [0, 1]}],
+                       "keyforms": [{"points": [0] * 6}, {"points": [5, 0] * 3}]},
+                      {"axes": [{"param": "B", "keys": [0, 1]}],
+                       "keyforms": [{"points": [0] * 6}, {"points": [0, 7] * 3}]}]),
+            tri("m_pivadd", [10, 0, 0, 0, 0, 10], parent="pivAdd", order=2.6),
             tri("m_lat", [0.5, 0.5, 1.5, 0.5, 0, 0], parent="lat", order=3),
             tri("m_pil", [5, 0, 0, 0, 0, 5], parent="pivInLat", order=4,
                 masks=["m_plain"], blend="add"),

@@ -21,6 +21,7 @@ struct mimus_model {
     mimus_view<mimus::BindRec> binds;
     mimus_view<mimus::DeformerRec> deformers;
     mimus_view<mimus::MeshRec> meshes;
+    mimus_view<mimus::AddRec> adds;
     mimus_view<float> f32;
     mimus_view<mimus::u16> u16s;
     mimus_view<mimus::u32> u32s;
@@ -49,6 +50,10 @@ struct mimus_model {
     float* mesh_order;
     mimus::u8* mesh_dirty;
     mimus::u32* render_order;
+
+    // 每个对象的叠加记录在 adds 里的范围：[first[i], first[i+1])
+    mimus::u32* mesh_add_first;     // 长度 = 网格数 + 1
+    mimus::u32* def_add_first;      // 长度 = 变形器数 + 1
 
     mimus::u32 first_update;
 };

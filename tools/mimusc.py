@@ -28,6 +28,12 @@ JSON 字段：
 }
 
 "axes" 可以省略（= 只有一个关键形状）。关键形状的排列：第 0 根轴变化最快。
+
+叠加式关键形状（网格和变形器都可以有）：
+  "adds": [{"axes": [{"param": "HeadX", "keys": [-1, 0, 1]}],
+            "keyforms": [{"points": [每个顶点的偏移 dx, dy, ...]}, ...]}]
+  轴心变形器的叠加写成 {"origin": [dx, dy], "angle": 度数偏移, "scale": 缩放偏移}。
+  对象先按自己的 "keyforms" 混合出形状，再把每一组叠加的混合结果加上去。
 """
 import json
 import struct
@@ -163,6 +169,23 @@ def compile_model(src):
             raise CompileError(f"{o['id']}: 没有组 {g}")
         return group_index[g]
 
+    adds = []   # (kind, target, binding, keyform_first)
+
+    def add_layers(o, kind, target, stride, pack):
+        """对象上的 "adds"：每一项有自己的轴和一组偏移量关键形状。"""
+        for n, extra in enumerate(o.get("adds", [])):
+            owner = f"{o['id']} 的第 {n + 1} 组叠加"
+            bind, count = b.binding(extra.get("axes"), param_index, owner)
+            if len(extra["keyforms"]) != count:
+                raise CompileError(f"{owner}: 需要 {count} 个关键形状，实际 {len(extra['keyforms'])}")
+            data = []
+            for kf in extra["keyforms"]:
+                row = pack(kf)
+                if len(row) != stride:
+                    raise CompileError(f"{owner}: 每个关键形状需要 {stride} 个数，实际 {len(row)}")
+                data.extend(row)
+            adds.append((kind, target, bind, b.floats(data)))
+
     deformers = sort_deformers(src.get("deformers", []))
     def_index = {d["id"]: i for i, d in enumerate(deformers)}
     defm = bytearray()
@@ -192,6 +215,12 @@ def compile_model(src):
             dtype = 1
         else:
             raise CompileError(f"变形器 {d['id']}: 未知类型 {d['type']}")
+        if dtype == 0:
+            add_layers(d, 1, def_index[d["id"]], n, lambda kf: kf["points"])
+        else:
+            add_layers(d, 1, def_index[d["id"]], 4,
+                       lambda kf: [kf.get("origin", [0, 0])[0], kf.get("origin", [0, 0])[1],
+                                   kf.get("angle", 0), kf.get("scale", 0)])
         parent = d.get("parent")
         defm += struct.pack("<IiiIIIIII", b.string(d["id"]),
                             -1 if parent is None else def_index[parent],
@@ -218,6 +247,7 @@ def compile_model(src):
                 raise CompileError(f"网格 {mid}: 关键形状的点数和 UV 不一致")
             data.extend([kf.get("opacity", 1), kf.get("order", 0)])
             data.extend(kf["points"])
+        add_layers(m, 0, mesh_index[mid], vc * 2, lambda kf: kf["points"])
         indices = [int(i) for i in m["indices"]]
         if len(indices) % 3 or any(i < 0 or i >= vc for i in indices):
             raise CompileError(f"网格 {mid}: 索引不合法")
@@ -259,6 +289,7 @@ def compile_model(src):
         ("BIND", b"".join(struct.pack("<II", *x) for x in b.binds)),
         ("DEFM", bytes(defm)),
         ("MESH", bytes(mesh)),
+        ("ADDK", b"".join(struct.pack("<IIII", *x) for x in sorted(adds, key=lambda x: (x[0], x[1])))),
         ("F32P", struct.pack(f"<{len(b.f32)}f", *b.f32)),
         ("U16P", struct.pack(f"<{len(b.u16)}H", *b.u16)),
         ("U32P", struct.pack(f"<{len(b.u32)}I", *b.u32)),
@@ -274,7 +305,7 @@ def compile_model(src):
     while (header_size + len(body)) % 4:
         body += b"\0"
     total = header_size + len(body)
-    header = b"MIM2" + struct.pack("<HHIII", 1, 0, total, len(chunks), 0) + b"\0" * 12
+    header = b"MIM2" + struct.pack("<HHIII", 1, 1, total, len(chunks), 0) + b"\0" * 12
     return header + bytes(directory) + bytes(body)
 
 

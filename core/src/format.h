@@ -44,6 +44,12 @@ struct DeformerRec {
     u32 name; i32 parent; i32 group; u32 type; u32 binding; u32 keyform_first;
     u32 cols, rows; u32 flags;
 };
+// 叠加式关键形状：在对象自己的形状混合完之后，再加上一份“偏移量”的混合结果。
+// kind 0 = 网格（每个关键形状是 顶点数×2 个偏移），1 = 变形器
+// （格子：点数×2 个偏移；轴心：原点x、原点y、角度、缩放 四个偏移）。
+// 记录按 (kind, target) 从小到大排列。
+struct AddRec { u32 kind, target, binding, keyform_first; };
+
 struct MeshRec {
     u32 name; i32 parent; i32 group; u32 binding; u32 keyform_first; u32 vertex_count;
     u32 uv_first; u32 index_first; u32 index_count; u32 texture; u32 blend; u32 flags;
@@ -51,6 +57,7 @@ struct MeshRec {
 };
 
 static_assert(sizeof(FileHeader) == 32, "FileHeader");
+static_assert(sizeof(AddRec) == 16, "AddRec");
 static_assert(sizeof(ChunkEntry) == 12, "ChunkEntry");
 static_assert(sizeof(InfoRec) == 24, "InfoRec");
 static_assert(sizeof(ParamRec) == 20, "ParamRec");
@@ -65,6 +72,7 @@ constexpr u32 kPivotStride = 5;       // 透明度, 原点x, 原点y, 角度, �
 constexpr u32 kMeshHeader = 2;        // 透明度, 绘制顺序
 constexpr u32 kLatticeHeader = 1;     // 透明度
 // 变形器的运行时状态占多少个 float
+constexpr u32 kPivotAdd = 4;          // 叠加到轴心上的偏移：原点x, 原点y, 角度, 缩放
 constexpr u32 kPivotState = 6;        // 2x3 仿射矩阵 a b c d tx ty
 
 }  // namespace mimus

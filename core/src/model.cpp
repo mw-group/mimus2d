@@ -73,6 +73,7 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
         !get_chunk(data, h, fourcc('B', 'I', 'N', 'D'), &m->binds) ||
         !get_chunk(data, h, fourcc('D', 'E', 'F', 'M'), &m->deformers) ||
         !get_chunk(data, h, fourcc('M', 'E', 'S', 'H'), &m->meshes) ||
+        !get_chunk(data, h, fourcc('A', 'D', 'D', 'K'), &m->adds) ||
         !get_chunk(data, h, fourcc('F', '3', '2', 'P'), &m->f32) ||
         !get_chunk(data, h, fourcc('U', '1', '6', 'P'), &m->u16s) ||
         !get_chunk(data, h, fourcc('U', '3', '2', 'P'), &m->u32s))
@@ -143,6 +144,27 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
         if (s.blend > MIMUS_BLEND_MULTIPLY) return MIMUS_ERR_MESH;
         if (s.texture >= m->info->texture_count) return MIMUS_ERR_MESH;
     }
+    for (u32 i = 0; i < m->adds.count; i++) {
+        const AddRec& a = m->adds[i];
+        if (a.binding >= m->binds.count) return MIMUS_ERR_BINDING;
+        u64 stride;
+        if (a.kind == 0) {
+            if (a.target >= m->meshes.count) return MIMUS_ERR_MESH;
+            stride = (u64)m->meshes[a.target].vertex_count * 2;
+        } else if (a.kind == 1) {
+            if (a.target >= m->deformers.count) return MIMUS_ERR_DEFORMER;
+            const DeformerRec& d = m->deformers[a.target];
+            stride = d.type == kLattice ? (u64)(d.cols + 1) * (d.rows + 1) * 2 : kPivotAdd;
+        } else {
+            return MIMUS_ERR_BINDING;
+        }
+        if (!range_ok(a.keyform_first, keyform_count(*m, a.binding) * stride, m->f32.count))
+            return MIMUS_ERR_BINDING;
+        if (i > 0) {   // 必须按 (kind, target) 排好序，核心靠这个顺序找到每个对象的范围
+            const AddRec& b = m->adds[i - 1];
+            if (b.kind > a.kind || (b.kind == a.kind && b.target > a.target)) return MIMUS_ERR_BINDING;
+        }
+    }
     return MIMUS_OK;
 }
 
@@ -203,6 +225,22 @@ u64 layout(mimus_model* m, void* memory) {
     m->mesh_order = ar.take<float>(m->meshes.count);
     m->mesh_dirty = ar.take<u8>(m->meshes.count);
     m->render_order = ar.take<u32>(m->meshes.count);
+    m->mesh_add_first = ar.take<u32>((u64)m->meshes.count + 1);
+    m->def_add_first = ar.take<u32>((u64)m->deformers.count + 1);
+    if (memory) {
+        // adds 已按 (kind, target) 排序：先是所有网格的，再是所有变形器的
+        u32 k = 0;
+        for (u32 i = 0; i < m->meshes.count; i++) {
+            m->mesh_add_first[i] = k;
+            while (k < m->adds.count && m->adds[k].kind == 0 && m->adds[k].target == i) k++;
+        }
+        m->mesh_add_first[m->meshes.count] = k;
+        for (u32 i = 0; i < m->deformers.count; i++) {
+            m->def_add_first[i] = k;
+            while (k < m->adds.count && m->adds[k].kind == 1 && m->adds[k].target == i) k++;
+        }
+        m->def_add_first[m->deformers.count] = k;
+    }
 
     // 起点用 u32 存，超过就不支持
     if (corners > 0xFFFFFFFFull || state > 0xFFFFFFFFull || floats > 0xFFFFFFFFull) return 0;

@@ -66,7 +66,7 @@ static void test_values(const std::vector<unsigned char>& bytes) {
     int Rot = mimus_param_find(m, "Rot"), Fade = mimus_param_find(m, "Fade");
     CHECK(A >= 0 && B >= 0 && Rot >= 0 && Fade >= 0);
     CHECK(mimus_param_find(m, "Nope") == -1);
-    CHECK(mimus_mesh_count(m) == 6);
+    CHECK(mimus_mesh_count(m) == 8);
     CHECK_NEAR(mimus_canvas_width(m), 400);
 
     int plain = mesh_index(m, "m_plain"), piv = mesh_index(m, "m_piv");
@@ -88,7 +88,7 @@ static void test_values(const std::vector<unsigned char>& bytes) {
     CHECK_NEAR(p[0], 105); CHECK_NEAR(p[1], 100);
     CHECK_NEAR(mimus_mesh_opacity(m, fade), 1);
     const uint32_t* order = mimus_render_order(m);
-    CHECK(order[0] == (uint32_t)plain && order[5] == (uint32_t)fade);
+    CHECK(order[0] == (uint32_t)plain && order[7] == (uint32_t)fade);
 
     // —— 一个参数：走到四分之一 ——
     P[A] = 0.25f;
@@ -105,13 +105,32 @@ static void test_values(const std::vector<unsigned char>& bytes) {
     p = mimus_mesh_positions(m, plain);
     CHECK_NEAR(p[0], 5); CHECK_NEAR(p[1], 5);
 
+    // —— 叠加式关键形状：两个参数各加各的 ——
+    {
+        int add = mesh_index(m, "m_add"), padd = mesh_index(m, "m_pivadd");
+        CHECK(add >= 0 && padd >= 0);
+        P[A] = 1; P[B] = 0.5f;
+        mimus_update(m);
+        p = mimus_mesh_positions(m, add);
+        CHECK_NEAR(p[0], 5); CHECK_NEAR(p[1], 3.5f);
+        CHECK_NEAR(p[2], 15); CHECK_NEAR(p[3], 3.5f);
+        p = mimus_mesh_positions(m, padd);        // 原点 (310,300)，转 90 度后 (10,0) → (0,10)
+        CHECK_NEAR(p[0], 310); CHECK_NEAR(p[1], 310);
+        P[A] = 0; P[B] = 0;
+        mimus_update(m);
+        p = mimus_mesh_positions(m, add);
+        CHECK_NEAR(p[0], 0); CHECK_NEAR(p[1], 0);
+        p = mimus_mesh_positions(m, padd);
+        CHECK_NEAR(p[0], 310); CHECK_NEAR(p[1], 300);
+    }
+
     // —— 格子被拉歪 ——
     P[A] = 1; P[B] = 0;
     mimus_update(m);
     p = mimus_mesh_positions(m, lat);
     CHECK_NEAR(p[0], 125); CHECK_NEAR(p[1], 125);
     order = mimus_render_order(m);               // m_plain 的顺序值变成 10，排到最后
-    CHECK(order[5] == (uint32_t)plain && order[0] == (uint32_t)piv);
+    CHECK(order[7] == (uint32_t)plain && order[0] == (uint32_t)piv);
 
     // —— 旋转 90 度（y 向下，所以正角度在屏幕上是顺时针）——
     P[A] = 0; P[Rot] = 90;
@@ -228,7 +247,7 @@ static void test_seal(const std::vector<unsigned char>& plain, const char* seale
     void* mem = std::malloc(need ? need : 8);
     mimus_model* m = mimus_model_init(a, n, mem, need);
     CHECK(m != nullptr);
-    if (m) CHECK(mimus_mesh_count(m) == 6);
+    if (m) CHECK(mimus_mesh_count(m) == 8);
     CHECK(mimus_unseal(a, n, MIMUS_KIND_MODEL) == 0);            // 不能解封第二次
     std::free(mem);
     std::free(a);

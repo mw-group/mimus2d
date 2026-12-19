@@ -76,6 +76,17 @@ void blend(const mimus_model* m, u32 bi, const float* keyforms, u32 stride, u32 
     }
 }
 
+// out[j] += Σ 权重 × 偏移[j]
+void blend_add(const mimus_model* m, u32 bi, const float* keyforms, u32 stride, u32 count, float* out) {
+    u32 first = m->bind_corner_first[bi];
+    u32 n = m->bind_corner_count[bi];
+    for (u32 c = 0; c < n; c++) {
+        const float* src = keyforms + (u64)m->corner_keyform[first + c] * stride;
+        float w = m->corner_weight[first + c];
+        for (u32 j = 0; j < count; j++) out[j] += w * src[j];
+    }
+}
+
 // 把父空间里的点变换到画布坐标
 void transform_points(const mimus_model* m, i32 parent, float* pts, u32 count) {
     if (parent < 0) return;
@@ -118,11 +129,15 @@ void eval_deformer(mimus_model* m, u32 di) {
         u32 stride = kLatticeHeader + n * 2;
         blend(m, d.binding, kf, stride, 0, 1, &own_opacity);
         blend(m, d.binding, kf, stride, kLatticeHeader, n * 2, st);
+        for (u32 k = m->def_add_first[di]; k < m->def_add_first[di + 1]; k++)
+            blend_add(m, m->adds[k].binding, m->f32.ptr + m->adds[k].keyform_first, n * 2, n * 2, st);
         transform_points(m, d.parent, st, n);
     } else {
         float v[kPivotStride];   // 透明度, 原点x, 原点y, 角度, 缩放
         blend(m, d.binding, kf, kPivotStride, 0, kPivotStride, v);
         own_opacity = v[0];
+        for (u32 k = m->def_add_first[di]; k < m->def_add_first[di + 1]; k++)
+            blend_add(m, m->adds[k].binding, m->f32.ptr + m->adds[k].keyform_first, kPivotAdd, kPivotAdd, v + 1);
         float s, c;
         sincos_deg(v[3], &s, &c);
         // 自己的变换：先缩放旋转，再移到原点
@@ -170,6 +185,9 @@ void eval_mesh(mimus_model* m, u32 mi) {
     m->mesh_order[mi] = head[1];
     float* pos = m->positions + m->mesh_pos_first[mi];
     blend(m, s.binding, kf, stride, kMeshHeader, s.vertex_count * 2, pos);
+    for (u32 k = m->mesh_add_first[mi]; k < m->mesh_add_first[mi + 1]; k++)
+        blend_add(m, m->adds[k].binding, m->f32.ptr + m->adds[k].keyform_first,
+                  s.vertex_count * 2, s.vertex_count * 2, pos);
     transform_points(m, s.parent, pos, s.vertex_count);
 }
 
@@ -213,6 +231,8 @@ void update(mimus_model* m) {
     for (u32 i = 0; i < m->deformers.count; i++) {
         const DeformerRec& d = m->deformers[i];
         bool dirty = m->bind_dirty[d.binding] || (d.parent >= 0 && m->def_dirty[d.parent]);
+        for (u32 k = m->def_add_first[i]; k < m->def_add_first[i + 1] && !dirty; k++)
+            dirty = m->bind_dirty[m->adds[k].binding];
         m->def_dirty[i] = dirty;
         if (dirty) eval_deformer(m, i);
     }
@@ -231,6 +251,8 @@ void update(mimus_model* m) {
     for (u32 i = 0; i < m->meshes.count; i++) {
         const MeshRec& s = m->meshes[i];
         bool dirty = m->bind_dirty[s.binding] || (s.parent >= 0 && m->def_dirty[s.parent]);
+        for (u32 k = m->mesh_add_first[i]; k < m->mesh_add_first[i + 1] && !dirty; k++)
+            dirty = m->bind_dirty[m->adds[k].binding];
         m->mesh_dirty[i] = dirty;
         if (dirty) {
             float before = m->mesh_order[i];
