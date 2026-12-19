@@ -320,8 +320,9 @@ else:
              "ankle": ("Ankle", 0.14 * W), "foot": ("Foot", 0.1 * W)}
     TORSO = ("body", "collar", "neck", "headphone_band", "headphone_L", "headphone_R")
     # 前臂伸过手腕的那一小截跟着手转：否则手一弯，前臂末端的轮廓线会和手的轮廓线错开一个小台阶
-    FOLLOW = {"forearm": "Wrist"}          # 图层 → 它末端的关节
-    FOLLOW_BAND = {"forearm": "hand"}      # 用哪个图层的过渡带宽度
+    # 大腿伸过膝盖的那一截也一样跟着小腿转：否则弯膝盖时大腿下沿会在小腿上错开，看得出是两张图
+    FOLLOW = {"forearm": "Wrist", "thigh": "Knee"}          # 图层 → 它末端的关节
+    FOLLOW_BAND = {"forearm": "hand", "thigh": "shin"}      # 用哪个图层的过渡带宽度
     HEAD_ORIGIN = origin_of("Head")
     PTS = {}       # 每个身体图层的顶点（画布坐标），配粘合的顶点对用
     for L in LAYERS:
