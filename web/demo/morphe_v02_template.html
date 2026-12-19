@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mimus2D · Morphe v02</title>
+<style>
+  :root {
+    --bg: #f3f1ec; --panel: #fbfaf7; --ink: #1f2328; --muted: #646b73; --line: #d9d5cc;
+    --accent: #0b6e69; --stage: #e7e3da; --check: #dcd7cc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171a; --panel: #1c1f23; --ink: #e8e6e1; --muted: #9aa1a9; --line: #2e3338;
+      --accent: #4fc3bb; --stage: #202327; --check: #262a2f;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 14px/1.5 -apple-system, "PingFang SC", "Hiragino Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    display: grid; grid-template-columns: minmax(0, 1fr) 340px;
+  }
+  .stage {
+    position: relative; min-height: 0;
+    background-color: var(--stage);
+    background-image:
+      linear-gradient(45deg, var(--check) 25%, transparent 25%, transparent 75%, var(--check) 75%),
+      linear-gradient(45deg, var(--check) 25%, transparent 25%, transparent 75%, var(--check) 75%);
+    background-size: 24px 24px; background-position: 0 0, 12px 12px;
+  }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  aside {
+    background: var(--panel); border-left: 1px solid var(--line);
+    padding: 20px 20px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px;
+  }
+  h1 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: .01em; }
+  .sub { color: var(--muted); font-size: 12.5px; margin: 2px 0 0; }
+  h2 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 6px; letter-spacing: .06em; }
+  .row { display: grid; grid-template-columns: 84px 1fr 40px; align-items: center; gap: 10px; padding: 5px 0; }
+  .name { white-space: nowrap; }
+  .val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
+  .toggles { display: grid; gap: 6px; }
+  .toggles label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+  button {
+    font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 12px; cursor: pointer; justify-self: start;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #stats {
+    margin: auto 0 0; padding-top: 12px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 12.5px; white-space: pre-line; font-variant-numeric: tabular-nums;
+  }
+  details { border-top: 1px solid var(--line); padding: 6px 0; }
+  summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+  select {
+    font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 8px; width: 100%;
+  }
+  .field { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 10px; }
+  .toggles label.off { opacity: .4; cursor: default; }
+  #testnote {
+    position: absolute; left: 12px; bottom: 12px; padding: 6px 10px; border-radius: 6px;
+    background: rgba(20, 22, 25, .78); color: #f2f1ee; font-size: 13px; pointer-events: none;
+  }
+  #testnote:empty { display: none; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 0; }
+  #fps {
+    position: absolute; left: 12px; top: 12px; padding: 6px 10px; border-radius: 6px;
+    background: rgba(20, 22, 25, .78); color: #f2f1ee; font-size: 13px; line-height: 1.35;
+    font-variant-numeric: tabular-nums; white-space: pre; pointer-events: none;
+  }
+  #fps b { font-size: 20px; font-weight: 650; }
+  #error {
+    position: absolute; left: 16px; right: 16px; top: 16px; padding: 12px 14px; border-radius: 8px;
+    background: #7a1f1f; color: #fff;
+  }
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 52vh auto; height: auto; min-height: 100%; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <canvas id="stage" aria-label="角色预览"></canvas>
+  <div id="fps" aria-live="off"><b>–</b> FPS</div>
+  <div id="testnote" aria-live="polite"></div>
+  <div id="error" role="alert" hidden></div>
+</div>
+<aside>
+  <div>
+    <h1>Morphe v02</h1>
+    <p class="sub">Mimus2D 引擎 · 素材由 Codex 提供，绑定和动画由 Mimus2D 生成</p>
+  </div>
+  <div class="field"><span>模型</span><select id="model" aria-label="模型"></select></div>
+  <div class="field"><span>视角</span><select id="view" aria-label="视角"></select></div>
+  <div class="toggles">
+    <label><input type="checkbox" id="idle" checked> 自动待机</label>
+    <label><input type="checkbox" id="follow"> 鼠标或手指跟随</label>
+    <label><input type="checkbox" id="turn"> 转头测试</label>
+    <label><input type="checkbox" id="blink"> 眨眼测试</label>
+    <label><input type="checkbox" id="talk"> 说话测试</label>
+    <label><input type="checkbox" id="hair"> 头发物理测试</label>
+    <label><input type="checkbox" id="joints"> 全身关节测试（全身模型）</label>
+    <label><input type="checkbox" id="move"> 踏步摆臂（全身模型）</label>
+    <label><input type="checkbox" id="wire"> 显示网格</label>
+  </div>
+  <div class="field"><span>单层检查</span><select id="layer" aria-label="单层检查"></select></div>
+  <button id="reset" type="button">恢复默认姿势</button>
+  <div>
+    <h2>参数手动调节</h2>
+    <div id="params"></div>
+    <p class="note">拖动任何滑块会关掉所有自动和测试模式。各个模式可以同时开。</p>
+  </div>
+  <div id="stats">正在加载…</div>
+</aside>
+<script>
+const MIMUS_WASM_B64 = "__WASM__";
+const MORPHE_ASSETS = __ASSETS__;
+const MORPHE_LABELS = __LABELS__;
+</script>
+<script>
+__SCRIPT__
+</script>
+</body>
+</html>

@@ -1,0 +1,296 @@
+// Morphe v02 测试页：半身 / 全身两个模型，各种测试模式。资源由 web/build_morphe_v02.py 内嵌。
+import { AUTO_ALL, AUTO_BLINK, AUTO_PHYSICS, MimusCore, MimusModel, MimusRenderer } from '../src/mimus2d';
+import { FpsMeter, ease } from '../src/motion';
+import { MorpheDriver } from './morphe_driver';
+
+interface Asset {
+  key: string;
+  title: string;
+  model: string;      // 封装后的模型，base64
+  texture: string;    // 封装后的图集，base64
+  info: { faceWidth: number; head: [number, number]; layers: Record<string, string> };
+}
+declare const MIMUS_WASM_B64: string;
+declare const MORPHE_ASSETS: Asset[];
+declare const MORPHE_LABELS: Record<string, string>;
+
+const GROUPS: [string, (n: string) => boolean][] = [
+  ['身体', (n) => ['BodyX', 'BodyZ', 'Breath', 'Phones'].includes(n)],
+  ['头', (n) => n.startsWith('Head')],
+  ['眼睛、眉毛、嘴', (n) => /^(Eye|Brow|Mouth)/.test(n)],
+  ['刘海、鬓发、呆毛（会叠加物理）', (n) => /^(Fringe|HairSide|Curl)/.test(n)],
+  ['后发、长发（会叠加物理）', (n) => /^(HairBack|HairLong)/.test(n)],
+  ['左臂（画面左）', (n) => /^(Arm|Elbow|Wrist)L$/.test(n)],
+  ['右臂（画面右）', (n) => /^(Arm|Elbow|Wrist)R$/.test(n)],
+  ['左腿（画面左）', (n) => /^(Thigh|Knee|Ankle|Foot|Lift)L$/.test(n)],
+  ['右腿（画面右）', (n) => /^(Thigh|Knee|Ankle|Foot|Lift)R$/.test(n)],
+];
+const JOINTS = ['Arm', 'Elbow', 'Wrist', 'Thigh', 'Knee', 'Ankle', 'Foot'];
+
+interface View { name: string; scale: number; x: number; y: number; }
+interface Loaded {
+  asset: Asset; model: MimusModel; renderer: MimusRenderer; driver: MorpheDriver; views: View[];
+  sliders: HTMLInputElement[]; readouts: HTMLElement[]; panel: HTMLElement; hasLimbs: boolean;
+}
+
+function bytes(b64: string): Uint8Array {
+  const s = atob(b64);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+async function main(): Promise<void> {
+  const canvas = document.getElementById('stage') as HTMLCanvasElement;
+  const testMode = new URLSearchParams(location.search).has('test');
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: true, preserveDrawingBuffer: testMode });
+  if (!gl) throw new Error('这个浏览器不支持 WebGL');
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const core = await MimusCore.load(bytes(MIMUS_WASM_B64));
+
+  const modeIds = ['idle', 'follow', 'turn', 'blink', 'talk', 'hair', 'joints', 'move'] as const;
+  type ModeId = typeof modeIds[number];
+  const mode = Object.fromEntries(modeIds.map((id) => [id, $<HTMLInputElement>(id)])) as Record<ModeId, HTMLInputElement>;
+  const stopAuto = () => { for (const id of modeIds) mode[id].checked = false; };
+  const params = $('params');
+
+  // —— 载入两个模型 ——
+  const loaded: Loaded[] = [];
+  for (const asset of MORPHE_ASSETS) {
+    const model = core.createModel(bytes(asset.model));
+    const png = new Blob([core.unsealTexture(bytes(asset.texture)) as BlobPart], { type: 'image/png' });
+    const url = URL.createObjectURL(png);
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    URL.revokeObjectURL(url);
+    const renderer = new MimusRenderer(gl, model, [img]);
+    const [hx, hy] = asset.info.head, fw = asset.info.faceWidth;
+    const hasLimbs = model.findParam('KneeL') >= 0;
+    const fit = model.height / (fw * 2.3);          // 脸占画面高度的四成多
+    const views: View[] = hasLimbs
+      ? [{ name: '全身', scale: 1.08, x: model.width / 2, y: model.height / 2 },
+         { name: '半身', scale: fit * 0.5, x: hx, y: hy + fw * 0.7 },
+         { name: '脸部', scale: fit, x: hx, y: hy }]
+      : [{ name: '半身', scale: 1.0, x: model.width / 2, y: model.height / 2 + fw * 0.08 },
+         { name: '脸部', scale: fit, x: hx, y: hy }];
+
+    const panel = document.createElement('div');
+    const sliders: HTMLInputElement[] = [], readouts: HTMLElement[] = [];
+    GROUPS.forEach(([title, test], gi) => {
+      if (!model.params.some((p) => test(p.name))) return;
+      const box = document.createElement('details');
+      box.open = gi === 1 || gi === 2;
+      const sum = document.createElement('summary');
+      sum.textContent = title;
+      box.append(sum);
+      model.params.forEach((p, i) => {
+        if (!test(p.name)) return;
+        const row = document.createElement('label');
+        row.className = 'row';
+        const name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = MORPHE_LABELS[p.name] ?? p.name;
+        name.title = p.name;
+        const input = document.createElement('input');
+        input.type = 'range';
+        input.min = String(p.min);
+        input.max = String(p.max);
+        input.step = String((p.max - p.min) / 400);
+        input.value = String(p.def);
+        input.addEventListener('input', stopAuto);
+        const val = document.createElement('span');
+        val.className = 'val';
+        row.append(name, input, val);
+        box.append(row);
+        sliders[i] = input;
+        readouts[i] = val;
+      });
+      panel.append(box);
+    });
+    loaded.push({ asset, model, renderer, driver: new MorpheDriver(), views, sliders, readouts, panel, hasLimbs });
+  }
+
+  const modelSel = $<HTMLSelectElement>('model');
+  const viewSel = $<HTMLSelectElement>('view');
+  const layerSel = $<HTMLSelectElement>('layer');
+  const wire = $<HTMLInputElement>('wire');
+  const stats = $('stats'), fpsBox = $('fps'), note = $('testnote');
+  loaded.forEach((l, i) => modelSel.append(new Option(l.asset.title, String(i))));
+  let cur = loaded[0];
+  let testClock = 0;
+
+  function selectModel(i: number): void {
+    cur = loaded[i];
+    params.replaceChildren(cur.panel);
+    viewSel.replaceChildren(...cur.views.map((v, k) => new Option(v.name, String(k))));
+    layerSel.replaceChildren(new Option('全部图层', '-1'),
+      ...cur.model.meshes.map((m, k) => new Option(`${m.name}.png　${cur.asset.info.layers[m.name] ?? ''}`, String(k))));
+    for (const id of ['joints', 'move'] as const) {
+      mode[id].disabled = !cur.hasLimbs;
+      if (!cur.hasLimbs) mode[id].checked = false;
+      mode[id].parentElement!.classList.toggle('off', !cur.hasLimbs);
+    }
+    cur.model.dirty.fill(1);
+  }
+  modelSel.addEventListener('change', () => selectModel(Number(modelSel.value)));
+  selectModel(0);
+
+  const setDefaults = () => cur.model.params.forEach((p, i) => (cur.sliders[i].value = String(p.def)));
+  $('reset').addEventListener('click', () => { stopAuto(); cur.driver.reset(); setDefaults(); layerSel.value = '-1'; });
+  layerSel.addEventListener('change', () => { if (layerSel.value !== '-1') { stopAuto(); cur.driver.reset(); setDefaults(); } });
+  for (const id of modeIds) mode[id].addEventListener('change', () => { testClock = 0; });
+
+  // —— 指针位置（相对头部，-1..1）——
+  let view = cur.views[0];
+  let px = 0, py = 0;
+  window.addEventListener('pointermove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    const m = cur.model;
+    const fit = Math.min(r.width / m.width, r.height / m.height) * view.scale;
+    const mx = view.x + (e.clientX - r.left - r.width / 2) / fit;
+    const my = view.y + (e.clientY - r.top - r.height / 2) / fit;
+    const reach = cur.asset.info.faceWidth * 1.6;
+    px = (mx - cur.asset.info.head[0]) / reach;
+    py = (my - cur.asset.info.head[1]) / reach;
+  });
+
+  // 一段“慢慢过去、停一下、慢慢回来”的曲线：u 在 0..1
+  const there = (u: number) => (u < 0.3 ? ease(u / 0.3) : u < 0.7 ? 1 : 1 - ease((u - 0.7) / 0.3));
+
+  let smoothMs = 0;
+  const meter = new FpsMeter();
+  function frame(dt: number): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const { model, driver, sliders, readouts } = cur;
+    const on = (id: ModeId) => mode[id].checked;
+    const solo = Number(layerSel.value);
+    const auto = solo < 0 && modeIds.some(on);
+    testClock += dt;
+    const t = testClock;
+    let message = '';
+
+    if (auto) {
+      const bi = model.findParam('Breath');
+      const stage = driver.update(dt, {
+        idle: on('idle'), follow: on('follow'), talk: on('talk'), move: on('move'),
+        px, py, breath: bi >= 0 ? model.finalParam(bi) : 0,
+      });
+      const v: Record<string, number> = { ...stage.params };
+      let lookX = stage.lookX, lookY = stage.lookY;
+      let flags = AUTO_ALL;
+
+      if (on('turn')) {
+        // 转头测试：右、左、上、下各停一下，然后慢慢画一个圈
+        const u = (t % 14) / 14, seg = Math.floor(u * 7), f = (u * 7) % 1;
+        const dirs: [number, number, string][] = [[1, 0, '向右'], [-1, 0, '向左'], [0, -1, '向上'], [0, 1, '向下'], [1, 1, '右下'], [-1, -1, '左上']];
+        if (seg < 6) { lookX = dirs[seg][0] * there(f); lookY = dirs[seg][1] * there(f); message = '转头：' + dirs[seg][2]; }
+        else { lookX = Math.sin(f * Math.PI * 2); lookY = -Math.cos(f * Math.PI * 2) * Math.sin(f * Math.PI); message = '转头：画圈'; }
+      }
+      if (on('blink')) {
+        // 眨眼测试：关掉自动眨眼，按顺序做 双眼快眨、左眼、右眼、慢慢闭上再睁开
+        flags &= ~AUTO_BLINK;
+        const u = (t % 8) / 8, seg = Math.floor(u * 4), f = (u * 4) % 1;
+        const quick = f < 0.5 ? 1 - there(f / 0.5 * 0.999) : 1;
+        const slow = 1 - there(f);
+        const names = ['双眼快眨', '左眼（画面左）', '右眼（画面右）', '慢慢闭上再睁开'];
+        v.EyeOpenL = seg === 0 ? quick : seg === 1 ? quick : seg === 3 ? slow : 1;
+        v.EyeOpenR = seg === 0 ? quick : seg === 2 ? quick : seg === 3 ? slow : 1;
+        message = (message ? message + '；' : '') + '眨眼：' + names[seg];
+      }
+      if (on('hair')) {
+        // 头发物理测试：快速左右甩 1.2 秒，然后完全不动 3 秒，看头发怎么停下来
+        const u = t % 4.2;
+        const shake = u < 1.2 ? Math.sin(u * Math.PI * 2 * 1.7) * Math.sin((u / 1.2) * Math.PI) ** 0.5 : 0;
+        v.HeadX = (v.HeadX ?? 0) + 0.75 * shake;
+        v.BodyX = (v.BodyX ?? 0) + 0.4 * shake;
+        message = (message ? message + '；' : '') + (u < 1.2 ? '头发：正在甩动' : `头发：已停止 ${(u - 1.2).toFixed(1)} 秒`);
+      }
+      if (on('joints') && cur.hasLimbs) {
+        // 关节测试：一个关节一个关节地从最小转到最大再回来
+        const names = JOINTS.flatMap((j) => [j + 'L', j + 'R']);
+        const k = Math.floor(t / 2.4) % names.length, f = (t / 2.4) % 1;
+        const p = model.params[model.findParam(names[k])];
+        if (p) {
+          const s = Math.sin(f * Math.PI * 2);
+          v[names[k]] = s > 0 ? p.def + (p.max - p.def) * s : p.def + (p.def - p.min) * s;
+          message = (message ? message + '；' : '') + '关节：' + (MORPHE_LABELS[names[k]] ?? names[k]);
+        }
+      }
+
+      model.params.forEach((p, i) => model.setParam(i, p.name in v ? v[p.name] : p.def));
+      model.setAuto(flags);
+      model.setLook(lookX, lookY);
+      model.setTalking(on('talk'));
+      model.setWind(stage.wind);
+    } else {
+      model.params.forEach((_, i) => model.setParam(i, Number(sliders[i].value)));
+      model.setAuto(solo < 0 ? AUTO_PHYSICS : 0);
+      model.setLook(0, 0);
+      model.setTalking(false);
+      model.setWind(0);
+    }
+    note.textContent = message;
+    model.advance(dt);
+    model.update();
+    model.params.forEach((p, i) => {
+      const val = auto ? model.finalParam(i) : Number(sliders[i].value);
+      if (auto) sliders[i].value = String(val);
+      readouts[i].textContent = val.toFixed(p.max - p.min > 5 ? 1 : 2);
+    });
+
+    gl!.clearColor(0, 0, 0, 0);
+    gl!.clear(gl!.COLOR_BUFFER_BIT);
+    if (solo >= 0) {
+      const pos = model.positions(solo);
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let k = 0; k < pos.length; k += 2) {
+        x0 = Math.min(x0, pos[k]); x1 = Math.max(x1, pos[k]);
+        y0 = Math.min(y0, pos[k + 1]); y1 = Math.max(y1, pos[k + 1]);
+      }
+      const aspect = canvas.width / canvas.height;
+      const need = Math.max((x1 - x0) / Math.min(1, aspect), (y1 - y0) * Math.max(1, aspect) / aspect, 40) * 1.2;
+      view = { name: '', scale: Math.min(model.height / need, 14), x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+    } else {
+      view = cur.views[Number(viewSel.value)] ?? cur.views[0];
+    }
+    cur.renderer.draw({
+      scale: view.scale, offsetX: model.width / 2 - view.x, offsetY: model.height / 2 - view.y,
+      wireframe: wire.checked, solo: solo >= 0 ? solo : undefined,
+    });
+
+    smoothMs += (model.lastUpdateMs - smoothMs) * 0.05;
+    if (meter.tick(dt)) {
+      fpsBox.innerHTML = `<b>${meter.fps.toFixed(0)}</b> FPS\n最慢一帧 ${meter.worstMs.toFixed(1)} 毫秒`;
+      const verts = model.meshes.reduce((n, m) => n + m.vertexCount, 0);
+      stats.textContent =
+        `Mimus2D 核心 ${core.version} · ${model.meshes.length} 个网格 · ${verts} 个顶点 · ${model.params.length} 个参数\n` +
+        `核心每帧 ${smoothMs.toFixed(3)} 毫秒 · 绘制 ${cur.renderer.drawCalls} 次`;
+    }
+  }
+
+  if (testMode) {
+    (window as unknown as Record<string, unknown>).mimusTest = {
+      step: (n: number, dt: number) => { for (let i = 0; i < n; i++) frame(dt); },
+      pointer: (x: number, y: number) => { px = x; py = y; },
+      values: () => Object.fromEntries(cur.model.params.map((p, i) => [p.name, cur.model.finalParam(i)])),
+    };
+    frame(1 / 60);
+    return;
+  }
+  let last = performance.now();
+  const loop = (now: number) => {
+    frame((now - last) / 1000);
+    last = now;
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+main().catch((e) => {
+  const el = document.getElementById('error')!;
+  el.textContent = String(e && e.message ? e.message : e);
+  el.hidden = false;
+});
