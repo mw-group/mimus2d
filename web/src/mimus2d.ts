@@ -7,6 +7,10 @@ interface CoreExports {
   memory: WebAssembly.Memory;
   mimus_wasm_alloc(size: number): Ptr;
   mimus_wasm_reset(): void;
+  mimus_wasm_mark(): number;
+  mimus_wasm_release(mark: number): void;
+  mimus_unseal(data: Ptr, size: number, kind: number): number;
+  mimus_sealed_only(): number;
   mimus_version(): number;
   mimus_validate(data: Ptr, size: number): number;
   mimus_model_memory_size(data: Ptr, size: number): number;
@@ -47,7 +51,16 @@ const ERRORS: Record<number, string> = {
   1: '文件太短', 2: '不是 .mimus 文件', 3: '文件版本不支持', 4: '内存没有对齐',
   5: '块结构不合法', 6: '名字引用越界', 7: '参数不合法', 8: '组不合法',
   9: '绑定不合法', 10: '变形器不合法', 11: '网格不合法',
+  12: '这个核心只接受封装过的模型，或者模型没有通过校验',
 };
+
+const SEAL_HEADER = 32;
+const KIND_MODEL = 1;
+const KIND_TEXTURE = 2;
+
+function isSealed(b: Uint8Array): boolean {
+  return b.length >= 4 && b[0] === 0x4d && b[1] === 0x49 && b[2] === 0x4d && b[3] === 0x58;   // "MIMX"
+}
 
 export const BLEND_NORMAL = 0;
 export const BLEND_ADD = 1;
@@ -57,9 +70,40 @@ export const BLEND_MULTIPLY = 2;
 export class MimusCore {
   private constructor(readonly x: CoreExports) {}
 
-  static async load(wasm: ArrayBuffer | Uint8Array): Promise<MimusCore> {
+  /**
+   * names：发布版核心的导出名对照表（构建时生成的 export_map.json）。
+   * 开发版核心的导出名是可读的，不用传。
+   */
+  static async load(wasm: ArrayBuffer | Uint8Array, names?: Record<string, string>): Promise<MimusCore> {
     const { instance } = await WebAssembly.instantiate(wasm as BufferSource, {});
-    return new MimusCore(instance.exports as unknown as CoreExports);
+    if (!names) return new MimusCore(instance.exports as unknown as CoreExports);
+    const raw = instance.exports as Record<string, unknown>;
+    const x: Record<string, unknown> = {};
+    for (const k in names) x[k] = raw[names[k]];
+    return new MimusCore(x as unknown as CoreExports);
+  }
+
+  /** 这个核心是否只接受封装（加密）过的模型 */
+  get sealedOnly(): boolean { return this.x.mimus_sealed_only() !== 0; }
+
+  /**
+   * 解开一个封装过的贴图（或其他数据），返回明文。解密用的内存用完就还回去。
+   * 不是封装文件时原样返回。
+   */
+  unsealTexture(file: Uint8Array): Uint8Array {
+    if (!isSealed(file)) return file;
+    const x = this.x;
+    const mark = x.mimus_wasm_mark();
+    const p = x.mimus_wasm_alloc(file.length);
+    if (!p) throw new Error('Mimus2D: 内存不足');
+    new Uint8Array(x.memory.buffer, p, file.length).set(file);
+    const n = x.mimus_unseal(p, file.length, KIND_TEXTURE);
+    if (!n) { x.mimus_wasm_release(mark); throw new Error('Mimus2D: 贴图校验失败'); }
+    const view = new Uint8Array(x.memory.buffer, p + SEAL_HEADER, n);
+    const out = view.slice();
+    view.fill(0);
+    x.mimus_wasm_release(mark);
+    return out;
   }
 
   get version(): string {
@@ -119,6 +163,8 @@ export class MimusModel {
     const data = x.mimus_wasm_alloc(file.length);
     if (!data) throw new Error('Mimus2D: 内存不足');
     new Uint8Array(x.memory.buffer, data, file.length).set(file);
+    if (isSealed(file) && !x.mimus_unseal(data, file.length, KIND_MODEL))
+      throw new Error('Mimus2D: 模型校验失败（文件被改过，或不是用这个项目的密钥封装的）');
     const err = x.mimus_validate(data, file.length);
     if (err) throw new Error('Mimus2D: 模型文件无效（' + (ERRORS[err] ?? err) + '）');
     const need = x.mimus_model_memory_size(data, file.length);
