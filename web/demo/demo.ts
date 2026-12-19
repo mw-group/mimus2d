@@ -1,5 +1,6 @@
 // 演示页：参数滑块 + 实时预览。资源（WASM、模型、贴图）由构建脚本内嵌到页面里。
 import { MimusCore, MimusRenderer } from '../src/mimus2d';
+import { FpsMeter } from '../src/motion';
 
 declare const MIMUS_WASM_B64: string;
 declare const MIMUS_MODEL_B64: string;
@@ -106,7 +107,9 @@ async function main(): Promise<void> {
     set('MouthOpen', talk ? Math.abs(Math.sin(t * 9)) * 0.8 : 0);
   }
 
-  let smoothMs = 0, frames = 0, lastFps = performance.now(), fps = 0;
+  let smoothMs = 0, last = performance.now();
+  const meter = new FpsMeter();
+  const fpsBox = $('fps');
   const stats = $('stats');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   if (reduced.matches) auto.checked = false;
@@ -134,16 +137,14 @@ async function main(): Promise<void> {
     renderer.draw({ wireframe: wire.checked });
 
     smoothMs += (model.lastUpdateMs - smoothMs) * 0.05;
-    frames++;
-    if (now - lastFps >= 500) {
-      fps = (frames * 1000) / (now - lastFps);
-      frames = 0;
-      lastFps = now;
+    if (meter.tick((now - last) / 1000)) {
+      fpsBox.innerHTML = `<b>${meter.fps.toFixed(0)}</b> FPS\n最慢一帧 ${meter.worstMs.toFixed(1)} 毫秒`;
       const verts = model.meshes.reduce((n, m) => n + m.vertexCount, 0);
       stats.textContent =
         `核心 ${core.version} · ${model.meshes.length} 个网格 · ${verts} 个顶点\n` +
-        `核心每帧 ${smoothMs.toFixed(3)} 毫秒 · 绘制 ${renderer.drawCalls} 次 · ${fps.toFixed(0)} 帧/秒`;
+        `核心每帧 ${smoothMs.toFixed(3)} 毫秒 · 绘制 ${renderer.drawCalls} 次`;
     }
+    last = now;
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

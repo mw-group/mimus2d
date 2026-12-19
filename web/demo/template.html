@@ -56,6 +56,12 @@
     color: var(--muted); font-size: 12.5px; white-space: pre-line; font-variant-numeric: tabular-nums;
   }
   .note { color: var(--muted); font-size: 12.5px; margin: 0; }
+  #fps {
+    position: absolute; left: 12px; top: 12px; padding: 6px 10px; border-radius: 6px;
+    background: rgba(20, 22, 25, .78); color: #f2f1ee; font-size: 13px; line-height: 1.35;
+    font-variant-numeric: tabular-nums; white-space: pre; pointer-events: none;
+  }
+  #fps b { font-size: 20px; font-weight: 650; }
   #error {
     position: absolute; left: 16px; right: 16px; top: 16px; padding: 12px 14px; border-radius: 8px;
     background: #7a1f1f; color: #fff;
@@ -69,6 +75,7 @@
 <body>
 <div class="stage">
   <canvas id="stage" aria-label="角色预览"></canvas>
+  <div id="fps" aria-live="off"><b>–</b> FPS</div>
   <div id="error" role="alert" hidden></div>
 </div>
 <aside>

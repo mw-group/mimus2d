@@ -79,3 +79,28 @@ export function ease(u: number): number {
 export function clamp(v: number, a: number, b: number): number {
   return Math.min(b, Math.max(a, v));
 }
+
+/**
+ * 帧率统计：每半秒给出一次平均帧率和这段时间里最慢的一帧。
+ * 平均值高但最慢帧很长，说明有卡顿；只看平均值会漏掉。
+ */
+export class FpsMeter {
+  fps = 0;
+  worstMs = 0;
+  private frames = 0;
+  private span = 0;
+  private worst = 0;
+  /** dt：这一帧距上一帧的秒数。返回 true 表示数字刚更新。 */
+  tick(dt: number): boolean {
+    this.frames++;
+    this.span += dt;
+    if (dt > this.worst) this.worst = dt;
+    if (this.span < 0.5) return false;
+    this.fps = this.frames / this.span;
+    this.worstMs = this.worst * 1000;
+    this.frames = 0;
+    this.span = 0;
+    this.worst = 0;
+    return true;
+  }
+}

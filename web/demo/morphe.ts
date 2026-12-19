@@ -1,6 +1,7 @@
 // Morphe 接入测试页。资源由 web/build_morphe.py 内嵌。
 import { MimusCore, MimusRenderer } from '../src/mimus2d';
 import { MorpheDriver } from './morphe_driver';
+import { FpsMeter } from '../src/motion';
 
 declare const MIMUS_WASM_B64: string;
 declare const MIMUS_MODEL_B64: string;
@@ -133,12 +134,13 @@ async function main(): Promise<void> {
     py = (p.y - HEAD.y) / reach;
   });
 
-  let smoothMs = 0, frames = 0, lastStat = 0, clock = 0;
+  let smoothMs = 0;
+  const meter = new FpsMeter();
+  const fpsBox = $('fps');
   function frame(dt: number): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    clock += dt;
 
     const solo = Number(layerSel.value);
     const auto = solo < 0 && (mode.idle.checked || mode.follow.checked || mode.talk.checked || mode.move.checked);
@@ -177,15 +179,12 @@ async function main(): Promise<void> {
     });
 
     smoothMs += (model.lastUpdateMs - smoothMs) * 0.05;
-    frames++;
-    if (clock - lastStat >= 0.5) {
-      const fps = frames / (clock - lastStat);
-      frames = 0;
-      lastStat = clock;
+    if (meter.tick(dt)) {
+      fpsBox.innerHTML = `<b>${meter.fps.toFixed(0)}</b> FPS\n最慢一帧 ${meter.worstMs.toFixed(1)} 毫秒`;
       const verts = model.meshes.reduce((n, m) => n + m.vertexCount, 0);
       stats.textContent =
         `Mimus2D 核心 ${core.version} · ${model.meshes.length} 个网格 · ${verts} 个顶点 · ${model.params.length} 个参数\n` +
-        `核心每帧 ${smoothMs.toFixed(3)} 毫秒 · 绘制 ${renderer.drawCalls} 次 · ${fps.toFixed(0)} 帧/秒`;
+        `核心每帧 ${smoothMs.toFixed(3)} 毫秒 · 绘制 ${renderer.drawCalls} 次`;
     }
   }
 
