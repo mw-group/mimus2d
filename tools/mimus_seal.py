@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """把模型或贴图封装成加密文件（ChaCha20-Poly1305，RFC 8439）。只在我们自己这边运行。
 
-用法： python3 tools/mimus_seal.py <密钥文件> <model|texture> <输入> <输出>
+用法： python3 tools/mimus_seal.py <密钥文件> <model|texture|pack> <输入> <输出>
 
 封装后的布局（小端）：
   0  "MIMX"
   4  u16 版本 = 1
-  6  u16 类型（1 模型，2 贴图）
+  6  u16 类型（1 模型，2 贴图，3 模型包）
   8  12 字节随机数（每次封装都不同）
   20 u32 明文长度
   24 8 字节 0（核心解封后在这里盖记号）
@@ -17,7 +17,7 @@ import os
 import struct
 import sys
 
-KINDS = {"model": 1, "texture": 2}
+KINDS = {"model": 1, "texture": 2, "pack": 3}
 
 
 def seal(key, kind, plain, nonce=None):

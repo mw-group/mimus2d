@@ -129,6 +129,50 @@ def extra():
     }
 
 
+def v15():
+    """1.5 增加的功能：平滑插值、循环参数、翻转、背面剔除、组的绘制顺序、点击区域、自定义数据。"""
+    tri = lambda mid, pts, **kw: {"id": mid, "uvs": TRI_UV, "indices": TRI_IDX, "keyforms": [{"points": pts, "order": kw.pop("order", 0)}], **kw}
+    sq = lambda v: [v * v, 0, 10, 0, 0, 10]
+    return {
+        "canvas": {"width": 100, "height": 100}, "textures": 1, "user": {"author": "metaware", "note": "测试"},
+        "params": [{"id": "S", "min": -1, "max": 1, "default": 0, "user": {"label": "平滑"}},
+                   {"id": "L", "min": -1, "max": 1, "default": 0},
+                   {"id": "T", "min": 0, "max": 1, "default": 0},
+                   {"id": "Ang", "min": 0, "max": 360, "default": 0, "repeat": True},
+                   {"id": "Ord", "min": 0, "max": 1, "default": 0},
+                   {"id": "Hide", "min": 0, "max": 1, "default": 0}],
+        "groups": [{"id": "gA", "order": {"axes": [{"param": "Ord", "keys": [0, 1]}], "keyforms": [{"order": 10}, {"order": 40}]}},
+                   {"id": "gB", "parent": "gA"}, {"id": "gC", "user": {"k": "v"}}],
+        "deformers": [{"id": "fx", "type": "pivot", "flip_x": True, "keyforms": [{"origin": [20, 20]}]},
+                      {"id": "fy", "type": "pivot", "flip_y": True, "keyforms": [{"origin": [20, 20]}]}],
+        "meshes": [
+            # 0 smooth：x = 参数的平方，在 -1、0、1 三个关键值上取样
+            {"id": "smooth", "uvs": TRI_UV, "indices": TRI_IDX,
+             "axes": [{"param": "S", "keys": [-1, 0, 1], "smooth": True}, {"param": "T", "keys": [0, 1]}],
+             "keyforms": [{"points": sq(-1)}, {"points": sq(0)}, {"points": sq(1)},
+                          {"points": [1, 5, 10, 5, 0, 15]}, {"points": [0, 5, 10, 5, 0, 15]}, {"points": [1, 5, 10, 5, 0, 15]}]},
+            # 1 linear：同样的数据，折线
+            {"id": "linear", "uvs": TRI_UV, "indices": TRI_IDX, "axes": [{"param": "L", "keys": [-1, 0, 1]}],
+             "keyforms": [{"points": sq(-1)}, {"points": sq(0)}, {"points": sq(1)}]},
+            # 2 循环参数
+            {"id": "wheel", "uvs": TRI_UV, "indices": TRI_IDX, "axes": [{"param": "Ang", "keys": [0, 360]}],
+             "keyforms": [{"points": [0, 0, 1, 0, 0, 1]}, {"points": [360, 0, 1, 0, 0, 1]}]},
+            # 3、4 翻转
+            tri("flipx", [5, 3, 6, 3, 5, 4], parent="fx"), tri("flipy", [5, 3, 6, 3, 5, 4], parent="fy"),
+            # 5 背面剔除：三角形故意写成逆时针，编译器会整理成顺时针
+            {"id": "culled", "uvs": TRI_UV, "indices": [0, 2, 1], "cull": True, "user": {"tag": "cloth"},
+             "keyforms": [{"points": [0, 0, 10, 0, 0, 10], "order": -5}]},
+            # 6..9 组的绘制顺序
+            tri("x1", [0, 0, 1, 0, 0, 1], group="gA", order=5), tri("x2", [0, 0, 1, 0, 0, 1], group="gB", order=1),
+            tri("y", [0, 0, 1, 0, 0, 1], order=20), tri("z", [0, 0, 1, 0, 0, 1], order=30),
+            # 10、11 点击区域：两个三角形在 (60..70, 60..70) 重叠，top 在上面
+            tri("low", [60, 60, 80, 60, 60, 80], order=50, hit="body"),
+            {"id": "top", "uvs": TRI_UV, "indices": TRI_IDX, "hit": "head", "axes": [{"param": "Hide", "keys": [0, 1]}],
+             "keyforms": [{"points": [60, 60, 70, 60, 60, 70], "order": 60}, {"points": [60, 60, 70, 60, 60, 70], "order": 60, "opacity": 0}]},
+        ],
+    }
+
+
 def motion():
     """动作和表情的测试模型：只看参数值、组透明度。"""
     one = lambda p, v, **kw: {"param": p, "keys": [[0, v], [1, v]], **kw}
@@ -174,6 +218,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 2:
         with open(sys.argv[2], "w", encoding="utf-8") as f:
             json.dump(behave(), f, indent=1)
+    if len(sys.argv) > 5:
+        with open(sys.argv[5], "w", encoding="utf-8") as f:
+            json.dump(v15(), f, indent=1)
     if len(sys.argv) > 4:
         with open(sys.argv[4], "w", encoding="utf-8") as f:
             json.dump(extra(), f, indent=1)

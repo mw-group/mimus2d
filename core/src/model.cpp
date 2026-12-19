@@ -1,6 +1,7 @@
 // 读取、校验 .mimus，建立运行时模型，以及各个只读查询接口。
 #include "../../include/mimus2d.h"
 #include "model.h"
+#include "pack.h"
 #include "seal.h"
 
 using namespace mimus;
@@ -28,7 +29,7 @@ bool name_ok(const mimus_model& m, u32 off) { return off < m.strs.count; }
 u64 keyform_count(const mimus_model& m, u32 bind) {
     const BindRec& b = m.binds[bind];
     u64 n = 1;
-    for (u32 a = 0; a < b.axis_count; a++) n *= m.axes[b.axis_first + a].key_count;
+    for (u32 a = 0; a < b.axis_count; a++) n *= axis_keys(m.axes[b.axis_first + a]);
     return n;
 }
 
@@ -40,12 +41,15 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
     if (!data) return MIMUS_ERR_TOO_SMALL;
     if ((uintptr_t)data & 3) return MIMUS_ERR_ALIGN;
     if (is_sealed(data, size)) {
-        // 封装文件：必须先用 mimus_unseal 解封过，这里取出里面的明文
-        if (!sealed_payload(data, size, MIMUS_KIND_MODEL, &data, &size)) return MIMUS_ERR_SEAL;
+        // 封装文件：必须先用 mimus_unseal 解封过，这里取出里面的明文。
+        // 可以是单独封装的模型，也可以是封装的模型包（取包里的第一个模型）。
+        if (!sealed_payload(data, size, MIMUS_KIND_MODEL, &data, &size) &&
+            !pack_model(vdata, size, &data, &size)) return MIMUS_ERR_SEAL;
     } else {
 #ifdef MIMUS_SEALED_ONLY
         return MIMUS_ERR_SEAL;   // 这个构建只接受封装过的模型
 #endif
+        if (is_pack(data, size) && !pack_model(vdata, size, &data, &size)) return MIMUS_ERR_CHUNK;   // 明文的模型包
     }
     if (size < sizeof(FileHeader)) return MIMUS_ERR_TOO_SMALL;
     const FileHeader* h = (const FileHeader*)data;
@@ -84,6 +88,9 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
         !get_chunk(data, h, fourcc('E', 'X', 'P', 'I'), &m->expr_items) ||
         !get_chunk(data, h, fourcc('G', 'L', 'U', 'E'), &m->glues) ||
         !get_chunk(data, h, fourcc('C', 'O', 'L', 'R'), &m->colors) ||
+        !get_chunk(data, h, fourcc('G', 'O', 'R', 'D'), &m->gords) ||
+        !get_chunk(data, h, fourcc('H', 'I', 'T', 'A'), &m->hits) ||
+        !get_chunk(data, h, fourcc('U', 'S', 'E', 'R'), &m->users) ||
         !get_chunk(data, h, fourcc('F', '3', '2', 'P'), &m->f32) ||
         !get_chunk(data, h, fourcc('U', '1', '6', 'P'), &m->u16s) ||
         !get_chunk(data, h, fourcc('U', '3', '2', 'P'), &m->u32s))
@@ -103,9 +110,10 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
     }
     for (u32 i = 0; i < m->axes.count; i++) {
         const AxisRec& a = m->axes[i];
-        if (a.param >= m->params.count || a.key_count < 1) return MIMUS_ERR_BINDING;
-        if (!range_ok(a.key_first, a.key_count, m->f32.count)) return MIMUS_ERR_BINDING;
-        for (u32 k = 1; k < a.key_count; k++)
+        u32 kc = axis_keys(a);
+        if (a.param >= m->params.count || kc < 1) return MIMUS_ERR_BINDING;
+        if (!range_ok(a.key_first, kc, m->f32.count)) return MIMUS_ERR_BINDING;
+        for (u32 k = 1; k < kc; k++)
             if (!(m->f32[a.key_first + k - 1] < m->f32[a.key_first + k])) return MIMUS_ERR_BINDING;
     }
     for (u32 i = 0; i < m->binds.count; i++) {
@@ -113,6 +121,10 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
         if (b.axis_count > kMaxAxes || !range_ok(b.axis_first, b.axis_count, m->axes.count))
             return MIMUS_ERR_BINDING;
         if (keyform_count(*m, i) > kMaxKeyforms) return MIMUS_ERR_BINDING;
+        // 一次最多混合多少个关键形状：折线的轴取 2 个，平滑的轴取 4 个，乘起来不能超过上限
+        u64 mix = 1;
+        for (u32 a = 0; a < b.axis_count; a++) mix *= axis_smooth(m->axes[b.axis_first + a]) ? 4 : 2;
+        if (mix > kMaxCorners) return MIMUS_ERR_BINDING;
     }
     for (u32 i = 0; i < m->deformers.count; i++) {
         const DeformerRec& d = m->deformers[i];
@@ -193,6 +205,21 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
     for (u32 i = 0; i < m->autos.count; i++) {
         const AutoRec& a = m->autos[i];
         if (a.type < kAutoBlink || a.type > kAutoLip || a.param >= m->params.count) return MIMUS_ERR_PARAM;
+    }
+    for (u32 i = 0; i < m->gords.count; i++) {
+        const GordRec& g = m->gords[i];
+        if (g.group >= m->groups.count || g.binding >= m->binds.count) return MIMUS_ERR_GROUP;
+        if (!range_ok(g.keyform_first, keyform_count(*m, g.binding), m->f32.count)) return MIMUS_ERR_GROUP;
+        if (i > 0 && m->gords[i - 1].group >= g.group) return MIMUS_ERR_GROUP;   // 每个组最多一条，按组排好序
+    }
+    for (u32 i = 0; i < m->hits.count; i++)
+        if (!name_ok(*m, m->hits[i].name) || m->hits[i].mesh >= m->meshes.count) return MIMUS_ERR_MESH;
+    for (u32 i = 0; i < m->users.count; i++) {
+        const UserRec& u = m->users[i];
+        if (!name_ok(*m, u.key) || !name_ok(*m, u.value)) return MIMUS_ERR_STRING;
+        const u32 limit[] = {1, m->params.count, m->groups.count, m->meshes.count, m->deformers.count,
+                             m->motions.count, m->exprs.count};
+        if (u.kind > 6 || u.target >= limit[u.kind]) return MIMUS_ERR_CHUNK;
     }
     for (u32 i = 0; i < m->glues.count; i++) {
         const GlueRec& g = m->glues[i];
@@ -275,7 +302,9 @@ u64 layout(mimus_model* m, void* memory) {
     m->bind_corner_first = ar.take<u32>(m->binds.count);
     for (u32 i = 0; i < m->binds.count; i++) {
         if (memory) m->bind_corner_first[i] = (u32)corners;
-        corners += 1ull << m->binds[i].axis_count;
+        u64 mix = 1;
+        for (u32 a = 0; a < m->binds[i].axis_count; a++) mix *= axis_smooth(m->axes[m->binds[i].axis_first + a]) ? 4 : 2;
+        corners += mix;
     }
     m->corner_keyform = ar.take<u32>(corners);
     m->corner_weight = ar.take<float>(corners);
@@ -305,6 +334,16 @@ u64 layout(mimus_model* m, void* memory) {
     m->mesh_order = ar.take<float>(m->meshes.count);
     m->mesh_dirty = ar.take<u8>(m->meshes.count);
     m->render_order = ar.take<u32>(m->meshes.count);
+    m->group_order = ar.take<float>(m->gords.count);
+    m->mesh_block = ar.take<u32>(m->meshes.count);
+    if (memory) {
+        // 每个网格往上找最近的一个“有绘制顺序”的组
+        for (u32 i = 0; i < m->meshes.count; i++) {
+            for (i32 g = m->meshes[i].group; g >= 0 && !m->mesh_block[i]; g = m->groups[g].parent)
+                for (u32 k = 0; k < m->gords.count; k++)
+                    if (m->gords[k].group == (u32)g) { m->mesh_block[i] = k + 1; break; }
+        }
+    }
     m->mesh_glued = ar.take<u8>(m->meshes.count);
     m->mesh_color = ar.take<float>((u64)m->meshes.count * kColorStride);
     m->mesh_color_first = ar.take<u32>((u64)m->meshes.count + 1);
@@ -500,5 +539,47 @@ int32_t mimus_expression_find(const mimus_model* m, const char* name) {
     return -1;
 }
 float mimus_model_opacity(const mimus_model* m) { return m->model_opacity; }
+
+uint32_t mimus_hit_count(const mimus_model* m) { return m->hits.count; }
+const char* mimus_hit_name(const mimus_model* m, uint32_t i) { return i < m->hits.count ? str_at(m, m->hits[i].name) : nullptr; }
+uint32_t mimus_hit_mesh(const mimus_model* m, uint32_t i) { return i < m->hits.count ? m->hits[i].mesh : 0; }
+int32_t mimus_hit_test(const mimus_model* m, float x, float y) {
+    if (!(x > -1e9f && x < 1e9f) || !(y > -1e9f && y < 1e9f)) return -1;
+    // 从最上面的网格往下找：第一个盖住这个点的点击区域
+    for (u32 k = m->meshes.count; k-- > 0;) {
+        u32 mi = m->render_order[k];
+        if (!(m->mesh_opacity[mi] > 0)) continue;
+        i32 hit = -1;
+        for (u32 h = 0; h < m->hits.count && hit < 0; h++)
+            if (m->hits[h].mesh == mi) hit = (i32)h;
+        if (hit < 0) continue;
+        const MeshRec& s = m->meshes[mi];
+        const float* p = m->positions + m->mesh_pos_first[mi];
+        const u16* idx = m->u16s.ptr + s.index_first;
+        for (u32 t = 0; t + 2 < s.index_count; t += 3) {
+            const float* a = p + idx[t] * 2; const float* b = p + idx[t + 1] * 2; const float* c = p + idx[t + 2] * 2;
+            float d1 = (x - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (y - b[1]);
+            float d2 = (x - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (y - c[1]);
+            float d3 = (x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1]);
+            bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+            if (!(neg && pos)) return hit;
+        }
+    }
+    return -1;
+}
+
+uint32_t mimus_user_count(const mimus_model* m) { return m->users.count; }
+uint32_t mimus_user_kind(const mimus_model* m, uint32_t i) { return i < m->users.count ? m->users[i].kind : 0; }
+uint32_t mimus_user_target(const mimus_model* m, uint32_t i) { return i < m->users.count ? m->users[i].target : 0; }
+const char* mimus_user_key(const mimus_model* m, uint32_t i) { return i < m->users.count ? str_at(m, m->users[i].key) : nullptr; }
+const char* mimus_user_value(const mimus_model* m, uint32_t i) { return i < m->users.count ? str_at(m, m->users[i].value) : nullptr; }
+const char* mimus_user_data(const mimus_model* m, uint32_t kind, uint32_t target, const char* key) {
+    if (!key) return nullptr;
+    for (u32 i = 0; i < m->users.count; i++) {
+        const UserRec& u = m->users[i];
+        if (u.kind == kind && u.target == target && str_eq(str_at(m, u.key), key)) return str_at(m, u.value);
+    }
+    return nullptr;
+}
 
 }  // extern "C"

@@ -37,7 +37,14 @@ struct ChunkEntry { u32 id, offset, size; };
 struct InfoRec { float width, height, origin_x, origin_y, ppu; u32 texture_count; };
 struct ParamRec { u32 name; float min, max, def; u32 flags; };
 struct GroupRec { u32 name; i32 parent; float opacity; u32 flags; };
+// key_count 的最高位 = 这根轴用平滑插值（1.5）：关键形状之间走曲线而不是折线
 struct AxisRec { u32 param, key_first, key_count; };
+constexpr u32 kAxisSmooth = 1u << 31;
+inline u32 axis_keys(const AxisRec& a) { return a.key_count & ~kAxisSmooth; }
+inline bool axis_smooth(const AxisRec& a) { return (a.key_count & kAxisSmooth) != 0 && axis_keys(a) >= 3; }
+constexpr u32 kParamRepeat = 1;       // ParamRec.flags：超出范围时绕回来，而不是停在两端（1.5）
+constexpr u32 kFlipX = 1, kFlipY = 2; // DeformerRec.flags：轴心变形器左右、上下翻转（1.5）
+constexpr u32 kMeshCull = 2;          // MeshRec.flags：翻到背面时不画（1.5）
 struct BindRec { u32 axis_first, axis_count; };
 
 enum : u32 { kLattice = 0, kPivot = 1 };
@@ -105,6 +112,16 @@ constexpr u32 kGlueData = 3;
 struct ColorRec { u32 mesh, binding, keyform_first, reserved; };
 constexpr u32 kColorStride = 6;
 
+// —— 1.5 ——
+// 组的绘制顺序：有这条记录的组，它里面的网格作为一个整体参与排序（整体的位置 = 组的顺序值，可以随参数变），
+// 组内部再按各自的顺序值排。用来让“整条手臂”一起移到身体前面或后面。
+struct GordRec { u32 group, binding, keyform_first, reserved; };
+// 点击区域：给一个网格起个名字，宿主可以问“这个点点中了哪个区域”。
+struct HitRec { u32 name, mesh; };
+// 自定义数据：挂在模型或某个对象上的 键 → 值（都是字符串）。
+// kind：0 模型（target 填 0），1 参数，2 组，3 网格，4 变形器，5 动作，6 表情
+struct UserRec { u32 kind, target, key, value; };
+
 struct MeshRec {
     u32 name; i32 parent; i32 group; u32 binding; u32 keyform_first; u32 vertex_count;
     u32 uv_first; u32 index_first; u32 index_count; u32 texture; u32 blend; u32 flags;
@@ -114,6 +131,9 @@ struct MeshRec {
 static_assert(sizeof(FileHeader) == 32, "FileHeader");
 static_assert(sizeof(MotionRec) == 36, "MotionRec");
 static_assert(sizeof(GlueRec) == 24, "GlueRec");
+static_assert(sizeof(GordRec) == 16, "GordRec");
+static_assert(sizeof(HitRec) == 8, "HitRec");
+static_assert(sizeof(UserRec) == 16, "UserRec");
 static_assert(sizeof(ColorRec) == 16, "ColorRec");
 static_assert(sizeof(CurveRec) == 24, "CurveRec");
 static_assert(sizeof(EventRec) == 8, "EventRec");

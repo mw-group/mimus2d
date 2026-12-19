@@ -19,6 +19,7 @@
   python3 demo/morphe/rig_v03.py full <全身素材目录> <输出 model.json> <输出 atlas.png> <v01 的 model.json>
 """
 import json
+import math
 import pathlib
 import sys
 
@@ -112,7 +113,7 @@ def head_mesh(lid, origin, order):
     pts, uvs, idx = make_mesh(src / L["file"], L["rect"], ATLAS[lid], ATLAS_SIZE, target_cells=14 if big else 9)
     out = {"id": lid, "parent": "Head", "texture": 0, "uvs": uvs, "indices": idx}
     base = lambda p=pts, o=1: {"opacity": o, "order": order, "points": flat(p, origin)}
-    adds = head.turn_adds(pts, depth, curved)
+    adds = head.turn_adds(pts, depth, curved, smooth=True)    # 平滑插值：头转过正面时轨迹是弧线，不会缩一下
     side = lid[-1] if lid[-2:] in ("_L", "_R") else ""
     rect = L["rect"]
 
@@ -180,6 +181,23 @@ def plain_mesh(lid, parent, origin, order, cells=9):
                  "keyforms": [{"order": order, "points": flat(pts, origin)}], "adds": []}
 
 
+def torso_turn_add(pts, rect, deg=6.0, full_until=0.35):
+    """身体跟着头转一点：把躯干当成一根立着的圆柱，转头时胸口正中的东西（拉链、徽章）横向移动，
+    两侧的轮廓基本不动。越往下转得越少，到底边为零（腰和胯不跟着转）。"""
+    cx, half = rect[0] + rect[2] / 2, rect[2] / 2 * 1.05
+    kfs = []
+    for v in (-1, 0, 1):
+        a, out = math.radians(deg * v), []
+        for (x, y) in pts:
+            dx = x - cx
+            z = 0.8 * math.sqrt(max(half * half - dx * dx, 0.0))
+            h = min(max((rect[1] + rect[3] - y) / (rect[3] * (1 - full_until)), 0.0), 1.0)
+            h = h * h * (3 - 2 * h)
+            out += [(dx * math.cos(a) + z * math.sin(a) - dx) * h, 0.0]
+        kfs.append({"points": out})
+    return {"axes": [{"param": "HeadX", "keys": [-1, 0, 1], "smooth": True}], "keyforms": kfs}
+
+
 P = lambda pid, lo, hi, default=0: {"id": pid, "min": lo, "max": hi, "default": default}
 params = [P("BodyX", -1, 1), P("BodyZ", -3, 3), P("Breath", 0, 1),
           P("HeadX", -1, 1), P("HeadY", -1, 1), P("HeadZ", -5, 5),
@@ -226,9 +244,11 @@ if kind == "bust":
                 lift += [(x - base_pt[0]) * 0.008 * up, -0.02 * W * up]
             m["adds"].append({"axes": [{"param": "Breath", "keys": [0, 1]}],
                               "keyforms": [{"points": [0.0] * len(lift)}, {"points": lift}]})
+            m["adds"].append(torso_turn_add(pts, body))
             meshes.append(m)
         else:   # 脖子、领子、耳机：跟着上半身
             pts, m = plain_mesh(lid, "Upper", upper, order)
+            m["adds"].append(torso_turn_add(pts, body))
             if lid.startswith("headphone_") and lid != "headphone_band":
                 m["adds"].append(offset_add(pts, "Phones", 0.012 * W, 0))
             meshes.append(m)
@@ -278,7 +298,11 @@ else:
                        f"ankle_{s}": f"Ankle{s}", f"foot_{s}": f"Foot{s}"})
     # 靠近关节的一小段不跟着转（留在上一段肢体里面）：(关节参数, 过渡带的长度)
     # 袖口那一团也要处理：它挂在手肘上，上沿却应该留在上臂里，否则弯手肘时内侧会裂开一个口子
-    BLEND = {"shin": ("Knee", 0.2 * W), "forearm": ("Elbow", 0.12 * W), "sleeve": ("Elbow", 0.3 * W)}
+    BLEND = {"shin": ("Knee", 0.2 * W), "forearm": ("Elbow", 0.12 * W), "sleeve": ("Elbow", 0.3 * W),
+             # 肩、髋、腕、踝也一样：靠近关节的一小段留在上一段里，不再是整块硬板绕着关节转
+             "upper_arm": ("Arm", 0.3 * W), "thigh": ("Thigh", 0.3 * W), "hand": ("Wrist", 0.12 * W),
+             "ankle": ("Ankle", 0.14 * W), "foot": ("Foot", 0.1 * W)}
+    TORSO = ("body", "collar", "neck", "headphone_band", "headphone_L", "headphone_R")
     HEAD_ORIGIN = origin_of("Head")
     PTS = {}       # 每个身体图层的顶点（画布坐标），配粘合的顶点对用
     for L in LAYERS:
@@ -293,9 +317,17 @@ else:
         stem, side = (lid[:-2], lid[-1]) if lid[-2:] in ("_L", "_R") else (lid, "")
         if stem in BLEND:
             pname, band = BLEND[stem]
-            keys = next(a["keys"] for a in joints[parent]["axes"] if a["param"] == pname + side)
-            angles = [k.get("angle", 0) for k in joints[parent]["keyforms"]]   # 这个关节只有一根轴
+            axes = joints[parent]["axes"]
+            ai = next(i for i, a in enumerate(axes) if a["param"] == pname + side)
+            keys = axes[ai]["keys"]
+            # 这根轴各个关键值对应的角度（别的轴取第一个关键值；第 0 根轴变化最快）
+            step = 1
+            for a in axes[:ai]:
+                step *= len(a["keys"])
+            angles = [joints[parent]["keyforms"][k * step].get("angle", 0) for k in range(len(keys))]
             m["adds"].append(joint_blend_add(pts, o, pname + side, keys, band, angles=angles))
+        if lid in TORSO:
+            m["adds"].append(torso_turn_add(pts, BY_ID["body"]["rect"]))
         if lid == "body":   # 呼吸时胸口略微鼓起（整体的上下起伏由 Breathing 关节负责）
             r = L["rect"]
             puff = []
@@ -309,10 +341,12 @@ else:
     # 关节两侧的图层在接缝处缝在一起：(不动的一侧, 跟着转的一侧, 关节, 影响半径)
     # 关节过渡（BLEND）让靠近关节的一段少转一些，粘合再把两边的轮廓对齐，弯到头时接缝处不出台阶
     if GLUE_ON:
-        for a, b, joint, radius in (("upper_arm", "sleeve", "Elbow", 0.5 * W),):   # 膝盖试过，接缝本来就好，粘了反而在褶子上多一道折痕
+        # 膝盖试过，接缝本来就好，粘了反而在褶子上多一道折痕，所以不粘
+        for a, b, joint, radius, w in (("upper_arm", "sleeve", "Elbow", 0.5 * W, 0.4), ("body", "upper_arm", "Shoulder", 0.55 * W, 0.2)):
             for side in ("L", "R"):
-                for strength, pairs in glue_pairs(PTS[f"{a}_{side}"], PTS[f"{b}_{side}"], origin_of(joint + side), radius, w=0.4, max_dist=0.16 * W):
-                    glue.append({"a": f"{a}_{side}", "b": f"{b}_{side}", "strength": strength, "pairs": pairs})
+                na, nb = (a if a == "body" else f"{a}_{side}"), f"{b}_{side}"
+                for strength, pairs in glue_pairs(PTS[na], PTS[nb], origin_of(joint + side), radius, w=w, max_dist=0.16 * W):
+                    glue.append({"a": na, "b": nb, "strength": strength, "pairs": pairs})
     extra_auto = []
 
 # —— 颜色随参数变化 ——
@@ -326,6 +360,13 @@ for m in meshes:
     if m["id"].startswith(SKIN):
         m["colors"] += [tint("Flush", multiply=[255, 214, 214]), tint("Pale", multiply=[226, 236, 250], screen=[10, 14, 24])]
     m["colors"].append(tint("Shade", multiply=[132, 144, 186]))
+
+# —— 点击区域和自定义数据 ——
+HIT = {"face": "head", "body": "body", "hairpin_star": "hairpin"}
+for m in meshes:
+    if m["id"] in HIT:
+        m["hit"] = HIT[m["id"]]
+USER = {"character": "Morphe", "rig": "v03", "kind": kind}
 
 # —— 物理：每束头发一条摆锤链 ——
 DRIVE = [{"param": "HeadX", "weight": 30}, {"param": "HeadZ", "weight": 20},
@@ -424,9 +465,16 @@ expressions = [
                                               {"param": "EyeOpenR", "mode": "multiply", "value": 0.86}]},
 ]
 
+if os.environ.get("MORPHE_TEST_CULL"):     # 只用于检查背面剔除：头上的网格全部打开剔除；值为 2 时再把头左右翻转
+    for m in meshes:
+        if m.get("parent") == "Head":
+            m["cull"] = True
+    if os.environ["MORPHE_TEST_CULL"] == "2":
+        next(d for d in deformers if d["id"] == "Head")["flip_x"] = True
+
 model = {"canvas": {"width": meta["canvas"]["width"], "height": meta["canvas"]["height"]}, "textures": 1,
          "params": params, "deformers": deformers, "meshes": meshes, "physics": physics, "auto": auto,
-         "motions": motions, "expressions": expressions, "glue": glue}
+         "motions": motions, "expressions": expressions, "glue": glue, "user": USER}
 pathlib.Path(sys.argv[3]).write_text(json.dumps(model), encoding="utf-8")
 atlas_img.save(sys.argv[4])
 info = {"kind": kind, "faceWidth": W, "head": [head.cx, head.cy], "layers": {l["id"]: l.get("name", "") for l in LAYERS}}

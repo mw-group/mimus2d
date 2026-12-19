@@ -133,12 +133,12 @@ class Head:
             out.append(dy * math.cos(b) + z * math.sin(b) - dy)
         return out
 
-    def turn_adds(self, pts, depth, curved, yaw_param="HeadX", pitch_param="HeadY"):
-        """生成转头、点头两组叠加（各 3 个关键形状）。"""
+    def turn_adds(self, pts, depth, curved, yaw_param="HeadX", pitch_param="HeadY", smooth=False):
+        """生成转头、点头两组叠加（各 3 个关键形状）。smooth：中间走曲线，经过正面时不会折一下。"""
         return [
-            {"axes": [{"param": yaw_param, "keys": [-1, 0, 1]}],
+            {"axes": [{"param": yaw_param, "keys": [-1, 0, 1], "smooth": smooth}],
              "keyforms": [{"points": self.turn_delta(pts, depth, curved, yaw_amount=v)} for v in (-1, 0, 1)]},
-            {"axes": [{"param": pitch_param, "keys": [-1, 0, 1]}],
+            {"axes": [{"param": pitch_param, "keys": [-1, 0, 1], "smooth": smooth}],
              "keyforms": [{"points": self.turn_delta(pts, depth, curved, pitch_amount=v)} for v in (-1, 0, 1)]},
         ]
 

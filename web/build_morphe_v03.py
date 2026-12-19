@@ -28,9 +28,15 @@ for ver in ("v03", "v02"):
     for key, title in (("bust", "半身（高清）"), ("full", "全身")):
         subprocess.run(["python3", str(root / "tools/mimusc.py"), str(out(key, ".json")), str(out(key, ".mimus"))],
                        check=True, stdout=subprocess.DEVNULL)
-        items.append({"key": key, "version": ver, "title": title,
-                      "model": b64(sealed("model", out(key, ".mimus"))),
-                      "texture": b64(sealed("texture", out(key, "_atlas.png"))),
+        item = {"key": key, "version": ver, "title": title}
+        if ver == "v03":    # v03 用模型包：模型和贴图在同一个加密文件里
+            subprocess.run(["python3", str(root / "tools/mimus_pack.py"), str(out(key, ".mimp")), str(out(key, ".mimus")),
+                            str(out(key, "_atlas.png"))], check=True, stdout=subprocess.DEVNULL)
+            item["pack"] = b64(sealed("pack", out(key, ".mimp")))
+        else:               # v02 保持原来的方式（模型和贴图各封装一个文件），两种加载路径都在用
+            item["model"] = b64(sealed("model", out(key, ".mimus")))
+            item["texture"] = b64(sealed("texture", out(key, "_atlas.png")))
+        items.append({**item,
                       "info": json.loads(out(key, ".info.json").read_text(encoding="utf-8"))})
 
 labels = {

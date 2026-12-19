@@ -54,6 +54,9 @@ struct mimus_model {
     mimus_view<mimus::ExprItemRec> expr_items;
     mimus_view<mimus::GlueRec> glues;
     mimus_view<mimus::ColorRec> colors;
+    mimus_view<mimus::GordRec> gords;
+    mimus_view<mimus::HitRec> hits;
+    mimus_view<mimus::UserRec> users;
     mimus_view<float> f32;
     mimus_view<mimus::u16> u16s;
     mimus_view<mimus::u32> u32s;
@@ -84,6 +87,8 @@ struct mimus_model {
     float* mesh_order;
     mimus::u8* mesh_dirty;
     mimus::u32* render_order;
+    float* group_order;             // 每条“组的绘制顺序”记录这一帧的顺序值
+    mimus::u32* mesh_block;         // 每个网格属于哪条“组的绘制顺序”记录（序号 + 1；0 = 不属于）
     mimus::u8* mesh_glued;          // 这个网格有没有参与粘合
     float* mesh_color;              // 每个网格 6 个数：乘色 rgb、屏幕色 rgb
     mimus::u32* mesh_color_first;   // 每个网格的颜色记录在 colors 里的范围，长度 = 网格数 + 1

@@ -8,21 +8,32 @@ namespace {
 // 参数值落在哪一段、走了几成，展开成“要混合的关键形状 + 权重”。
 void eval_binding(mimus_model* m, u32 bi) {
     const BindRec& b = m->binds[bi];
-    u32 seg[kMaxAxes];
-    float frac[kMaxAxes];
+    // 每根轴上参与混合的关键值（最多 4 个）和它们的权重
+    u32 pick[kMaxAxes][4];
+    float wt[kMaxAxes][4];
+    u32 cnt[kMaxAxes];
     u32 stride[kMaxAxes];
     u32 s = 1;
     for (u32 a = 0; a < b.axis_count; a++) {
         const AxisRec& ax = m->axes[b.axis_first + a];
         const ParamRec& p = m->params[ax.param];
         const float* keys = m->f32.ptr + ax.key_first;
+        const u32 kc = axis_keys(ax);
         float v = m->param_final[ax.param];
+        float range = p.max - p.min;
+        if ((p.flags & kParamRepeat) && range > 0 && v > -1e30f && v < 1e30f) {
+            // 循环参数：超出范围就绕回来（比如角度 370 当作 10）
+            float turns = (v - p.min) / range;
+            float whole = (float)(long long)turns;
+            if (whole > turns) whole -= 1;
+            v = p.min + (turns - whole) * range;
+        }
         if (!(v >= p.min)) v = p.min;   // NaN 也落到这里
         if (v > p.max) v = p.max;
         u32 i = 0;
         float t = 0;
-        if (ax.key_count > 1) {
-            u32 last = ax.key_count - 1;
+        if (kc > 1) {
+            u32 last = kc - 1;
             if (v <= keys[0]) {
                 i = 0; t = 0;
             } else if (v >= keys[last]) {
@@ -32,27 +43,53 @@ void eval_binding(mimus_model* m, u32 bi) {
                 t = (v - keys[i]) / (keys[i + 1] - keys[i]);
             }
         }
-        seg[a] = i;
-        frac[a] = t;
+        u32 n = 0;
+        if (kc == 1) {
+            pick[a][0] = 0; wt[a][0] = 1; n = 1;
+        } else if (!axis_smooth(ax)) {
+            // 折线：相邻两个关键值按比例混合
+            pick[a][0] = i; wt[a][0] = 1 - t;
+            pick[a][1] = i + 1; wt[a][1] = t;
+            n = 2;
+        } else {
+            // 平滑：过这一段两端的关键值，并且在每个关键值处的走向取“前一个到后一个”的方向，
+            // 所以经过关键值时不会折一下。写成对 4 个关键形状的权重（会略微小于 0 或大于 1）。
+            float t2 = t * t, t3 = t2 * t, d = keys[i + 1] - keys[i];
+            float h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
+            float w0 = 0, w1 = h00, w2 = h01, w3 = 0;      // 依次对应关键值 i-1, i, i+1, i+2
+            if (i > 0) { float k = h10 * d / (keys[i + 1] - keys[i - 1]); w2 += k; w0 -= k; }
+            else { w2 += h10; w1 -= h10; }
+            if (i + 2 < kc) { float k = h11 * d / (keys[i + 2] - keys[i]); w3 += k; w1 -= k; }
+            else { w2 += h11; w1 -= h11; }
+            if (i > 0) { pick[a][n] = i - 1; wt[a][n] = w0; n++; }
+            pick[a][n] = i; wt[a][n] = w1; n++;
+            pick[a][n] = i + 1; wt[a][n] = w2; n++;
+            if (i + 2 < kc) { pick[a][n] = i + 2; wt[a][n] = w3; n++; }
+        }
+        cnt[a] = n;
         stride[a] = s;
-        s *= ax.key_count;
+        s *= kc;
     }
 
+    // 各根轴的选择两两组合
     u32 first = m->bind_corner_first[bi];
     u32 n = 0;
-    u32 corners = 1u << b.axis_count;
-    for (u32 c = 0; c < corners; c++) {
+    u32 at[kMaxAxes] = {0, 0, 0, 0, 0, 0};
+    for (;;) {
         float w = 1;
         u32 kf = 0;
         for (u32 a = 0; a < b.axis_count; a++) {
-            u32 bit = (c >> a) & 1;
-            w *= bit ? frac[a] : 1 - frac[a];
-            kf += (seg[a] + bit) * stride[a];
+            w *= wt[a][at[a]];
+            kf += pick[a][at[a]] * stride[a];
         }
-        if (w == 0) continue;   // 权重为 0 的角不参与（也保证 kf 不越界）
-        m->corner_keyform[first + n] = kf;
-        m->corner_weight[first + n] = w;
-        n++;
+        if (w != 0) {   // 权重为 0 的组合不参与（也保证 kf 不越界）
+            m->corner_keyform[first + n] = kf;
+            m->corner_weight[first + n] = w;
+            n++;
+        }
+        u32 a = 0;
+        while (a < b.axis_count && ++at[a] == cnt[a]) at[a++] = 0;
+        if (a == b.axis_count) break;
     }
     m->bind_corner_count[bi] = (u8)n;
 }
@@ -142,6 +179,8 @@ void eval_deformer(mimus_model* m, u32 di) {
         sincos_deg(v[3], &s, &c);
         // 自己的变换：先缩放旋转，再移到原点
         float la = c * v[4], lb = -s * v[4], lc = s * v[4], le = c * v[4];
+        if (d.flags & kFlipX) { la = -la; lc = -lc; }   // 左右翻转：自己的 x 方向反过来
+        if (d.flags & kFlipY) { lb = -lb; le = -le; }   // 上下翻转
         float ox = v[1], oy = v[2];
         if (d.parent < 0) {
             st[0] = la; st[1] = lb; st[2] = lc; st[3] = le; st[4] = ox; st[5] = oy;
@@ -191,16 +230,27 @@ void eval_mesh(mimus_model* m, u32 mi) {
     transform_points(m, s.parent, pos, s.vertex_count);
 }
 
+// a 是否应该画在 b 之前（更靠后面）。
+// 属于“有绘制顺序的组”的网格先按组的顺序值比，同一个组的排在一起，组内再按各自的顺序值比。
+bool before(const mimus_model* m, u32 a, u32 b) {
+    u32 ba = m->mesh_block[a], bb = m->mesh_block[b];
+    float ka = ba ? m->group_order[ba - 1] : m->mesh_order[a];
+    float kb = bb ? m->group_order[bb - 1] : m->mesh_order[b];
+    if (ka != kb) return ka < kb;
+    if (ba != bb) return ba < bb;
+    if (ba && m->mesh_order[a] != m->mesh_order[b]) return m->mesh_order[a] < m->mesh_order[b];
+    return a < b;
+}
+
 // 按绘制顺序值从小到大排；相同时保持网格原来的先后。网格数量不大，插入排序足够，
 // 而且上一帧的结果通常已经基本有序。
 void sort_render_order(mimus_model* m) {
     u32 n = m->meshes.count;
     u32* o = m->render_order;
-    const float* key = m->mesh_order;
     for (u32 i = 1; i < n; i++) {
         u32 v = o[i];
         u32 j = i;
-        while (j > 0 && (key[o[j - 1]] > key[v] || (key[o[j - 1]] == key[v] && o[j - 1] > v))) {
+        while (j > 0 && before(m, v, o[j - 1])) {
             o[j] = o[j - 1];
             j--;
         }
@@ -249,8 +299,18 @@ void update(mimus_model* m) {
         m->group_effective[i] = p < 0 ? o : o * m->group_effective[p];
     }
 
-    // 4. 网格
+    // 3b. 组的绘制顺序
     bool order_changed = all;
+    for (u32 i = 0; i < m->gords.count; i++) {
+        const GordRec& g = m->gords[i];
+        if (!all && !m->bind_dirty[g.binding]) continue;
+        float v;
+        blend(m, g.binding, m->f32.ptr + g.keyform_first, 1, 0, 1, &v);
+        if (v != m->group_order[i]) order_changed = true;
+        m->group_order[i] = v;
+    }
+
+    // 4. 网格
     for (u32 i = 0; i < m->meshes.count; i++) {
         const MeshRec& s = m->meshes[i];
         bool dirty = m->bind_dirty[s.binding] || (s.parent >= 0 && m->def_dirty[s.parent]);

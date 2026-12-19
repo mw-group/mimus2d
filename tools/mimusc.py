@@ -59,6 +59,16 @@ JSON 字段：
                              {"param": "EyeOpenL", "mode": "multiply", "value": 0.7},
                              {"param": "Blush", "mode": "override", "value": 1}]}]
 
+1.5 增加的写法：
+  轴上  "smooth": true   关键形状之间走曲线而不是折线（至少 3 个关键值才有区别）。
+        生活里的例子：折线像沿着几根直尺走，到每个关键值处拐一下；平滑像顺着一根弯尺走。
+  参数上 "repeat": true  超出范围时绕回来（角度 370 当作 10），用于可以一直转的东西。
+  轴心变形器上 "flip_x": true / "flip_y": true  整个变形器左右或上下翻转。
+  网格上 "cull": true    翻到背面时不画。 "hit": "名字"  把这个网格登记成点击区域。
+  组上  "order": 500 或 {"axes": [...], "keyforms": [{"order": 300}, {"order": 700}]}
+        这个组里的网格作为一个整体排序（组内再按各自的 order），用来让整条手臂一起移到身体前后。
+  模型、参数、组、网格、变形器、动作、表情上都可以写 "user": {"键": "值"}，核心原样交给宿主。
+
 粘合（顶层字段）和颜色随参数变化（写在网格上）：
   "glue": [{"a": "upper_arm_L", "b": "sleeve_L", "strength": 1,
             "pairs": [[a 的顶点序号, b 的顶点序号, w, 间距x, 间距y], ...]}]
@@ -133,13 +143,18 @@ class Builder:
             keys = [float(k) for k in a["keys"]]
             if not keys or any(b <= a_ for a_, b in zip(keys, keys[1:])):
                 raise CompileError(f"{owner}: 参数 {a['param']} 的关键值必须严格递增")
-            key.append((param_index[a["param"]], tuple(keys)))
+            key.append((param_index[a["param"]], tuple(keys), bool(a.get("smooth")) and len(keys) >= 3))
             count *= len(keys)
+        mix = 1
+        for _, _, smooth in key:
+            mix *= 4 if smooth else 2
+        if mix > 64:
+            raise CompileError(f"{owner}: 平滑的轴太多（平滑的轴算 4、其余算 2，乘起来不能超过 64）")
         key = tuple(key)
         if key not in self.bind_index:
             first_axis = len(self.axes)
-            for p, keys in key:
-                self.axes.append((p, self.floats(keys), len(keys)))
+            for p, keys, smooth in key:
+                self.axes.append((p, self.floats(keys), len(keys) | (0x80000000 if smooth else 0)))
             self.bind_index[key] = len(self.binds)
             self.binds.append((first_axis, len(key)))
         return self.bind_index[key], count
@@ -177,6 +192,13 @@ def compile_model(src):
     canvas = src.get("canvas", {})
     origin = canvas.get("origin", [0, 0])
 
+    users = []      # (kind, target, key, value)
+
+    def add_user(kind, target, o):
+        for k, v in (o.get("user") or {}).items():
+            users.append((kind, target, b.string(str(k)), b.string(str(v))))
+
+    add_user(0, 0, src)
     params = src.get("params", [])
     param_index = {}
     parm = bytearray()
@@ -187,9 +209,11 @@ def compile_model(src):
         lo, hi = float(p["min"]), float(p["max"])
         if not lo <= hi:
             raise CompileError(f"参数 {p['id']}: min 必须 ≤ max")
-        parm += struct.pack("<IfffI", b.string(p["id"]), lo, hi, float(p.get("default", lo)), 0)
+        parm += struct.pack("<IfffI", b.string(p["id"]), lo, hi, float(p.get("default", lo)), 1 if p.get("repeat") else 0)
+        add_user(1, i, p)
 
     groups = src.get("groups", [])
+    gords = []      # (group, binding, keyform_first, 0)
     group_index = {}
     grup = bytearray()
     for i, g in enumerate(groups):
@@ -200,6 +224,13 @@ def compile_model(src):
         grup += struct.pack("<Iifi", b.string(g["id"]),
                             -1 if parent is None else group_index[parent],
                             float(g.get("opacity", 1)), 0)
+        add_user(2, i, g)
+        if "order" in g:    # 这个组作为一个整体参与排序：写一个数，或者 {"axes": [...], "keyforms": [{"order": 数}, ...]}
+            od = g["order"] if isinstance(g["order"], dict) else {"keyforms": [{"order": g["order"]}]}
+            obind, ocount = b.binding(od.get("axes"), param_index, f"组 {g['id']} 的绘制顺序")
+            if len(od["keyforms"]) != ocount:
+                raise CompileError(f"组 {g['id']} 的绘制顺序: 需要 {ocount} 个关键形状，实际 {len(od['keyforms'])}")
+            gords.append((i, obind, b.floats([float(k["order"]) for k in od["keyforms"]]), 0))
 
     def group_of(o):
         g = o.get("group")
@@ -265,13 +296,16 @@ def compile_model(src):
         parent = d.get("parent")
         defm += struct.pack("<IiiIIIIII", b.string(d["id"]),
                             -1 if parent is None else def_index[parent],
-                            group_of(d), dtype, bind, b.floats(data), cols, rows, 0)
+                            group_of(d), dtype, bind, b.floats(data), cols, rows,
+                            (1 if d.get("flip_x") else 0) | (2 if d.get("flip_y") else 0))
+        add_user(4, def_index[d["id"]], d)
 
     meshes = src.get("meshes", [])
     mesh_index = {m["id"]: i for i, m in enumerate(meshes)}
     if len(mesh_index) != len(meshes):
         raise CompileError("网格的 id 有重复")
     mesh = bytearray()
+    hits = []       # (name, mesh)
     for m in meshes:
         mid = m["id"]
         bind, count = b.binding(m.get("axes"), param_index, mid)
@@ -304,6 +338,18 @@ def compile_model(src):
         indices = [int(i) for i in m["indices"]]
         if len(indices) % 3 or any(i < 0 or i >= vc for i in indices):
             raise CompileError(f"网格 {mid}: 索引不合法")
+        if m.get("cull"):
+            # 背面剔除要求所有三角形朝向一致：按第一个关键形状，把每个三角形都整理成屏幕上顺时针（y 向下）
+            pts0 = kfs[0]["points"]
+            for t in range(0, len(indices), 3):
+                i0, i1, i2 = indices[t:t + 3]
+                cross = ((pts0[i1 * 2] - pts0[i0 * 2]) * (pts0[i2 * 2 + 1] - pts0[i0 * 2 + 1])
+                         - (pts0[i1 * 2 + 1] - pts0[i0 * 2 + 1]) * (pts0[i2 * 2] - pts0[i0 * 2]))
+                if cross < 0:
+                    indices[t + 1], indices[t + 2] = i2, i1
+        if "hit" in m:
+            hits.append((b.string(str(m["hit"])), mesh_index[mid]))
+        add_user(3, mesh_index[mid], m)
         idx_first = len(b.u16)
         b.u16.extend(indices)
         masks = m.get("masks", [])
@@ -325,7 +371,7 @@ def compile_model(src):
                             -1 if parent is None else def_index[parent],
                             group_of(m), bind, b.floats(data), vc, b.floats(uvs),
                             idx_first, len(indices), tex, BLEND[blend],
-                            1 if m.get("mask_inverted") else 0,
+                            (1 if m.get("mask_inverted") else 0) | (2 if m.get("cull") else 0),
                             mask_first, len(masks),
                             rgba(m.get("multiply"), [255, 255, 255, 255]),
                             rgba(m.get("screen"), [0, 0, 0, 0]), 0)
@@ -469,6 +515,7 @@ def compile_model(src):
         event_first = len(events)
         for e in sorted(mo.get("events", []), key=lambda e: float(e["time"])):
             events.append((num(e["time"], owner, "事件的时间", 0, duration), b.string(e["name"])))
+        add_user(5, len(seen) - 1, mo)
         motn += struct.pack("<IfffIIIII", b.string(mid), duration, fade_in, fade_out, 1 if mo.get("loop") else 0,
                             curve_first, len(curves) - curve_first, event_first, len(events) - event_first)
 
@@ -488,6 +535,7 @@ def compile_model(src):
             if mode not in MODE:
                 raise CompileError(f"{owner}: 未知的方式 {mode}（可用 add、multiply、override）")
             expr_items.append((param_of(it["param"], owner), MODE[mode], num(it["value"], owner, "value")))
+        add_user(6, len(seen) - 1, e)
         expr += struct.pack("<IfII", b.string(eid), num(e.get("fade", 0.25), owner, "fade", 0, 1e4),
                             first, len(expr_items) - first)
 
@@ -514,6 +562,9 @@ def compile_model(src):
         ("EXPI", b"".join(struct.pack("<IIf", *x) for x in expr_items)),
         ("GLUE", b"".join(struct.pack("<IIIIIf", *x) for x in glue)),
         ("COLR", b"".join(struct.pack("<IIII", *x) for x in sorted(colors, key=lambda x: x[0]))),
+        ("GORD", b"".join(struct.pack("<IIII", *x) for x in gords)),
+        ("HITA", b"".join(struct.pack("<II", *x) for x in hits)),
+        ("USER", b"".join(struct.pack("<IIII", *x) for x in users)),
         ("F32P", struct.pack(f"<{len(b.f32)}f", *b.f32)),
         ("U16P", struct.pack(f"<{len(b.u16)}H", *b.u16)),
         ("U32P", struct.pack(f"<{len(b.u32)}I", *b.u32)),
@@ -529,7 +580,7 @@ def compile_model(src):
     while (header_size + len(body)) % 4:
         body += b"\0"
     total = header_size + len(body)
-    header = b"MIM2" + struct.pack("<HHIII", 1, 4, total, len(chunks), 0) + b"\0" * 12
+    header = b"MIM2" + struct.pack("<HHIII", 1, 5, total, len(chunks), 0) + b"\0" * 12
     return header + bytes(directory) + bytes(body)
 
 

@@ -8,8 +8,9 @@ interface Asset {
   key: string;        // bust / full
   version: string;    // v03 / v02
   title: string;
-  model: string;      // 封装后的模型，base64
-  texture: string;    // 封装后的图集，base64
+  pack?: string;      // 封装后的模型包（模型 + 图集），base64
+  model?: string;     // 或者：封装后的模型，base64
+  texture?: string;   //       封装后的图集，base64
   info: { faceWidth: number; head: [number, number]; layers: Record<string, string> };
 }
 declare const MIMUS_WASM_B64: string;
@@ -60,10 +61,11 @@ async function main(): Promise<void> {
   // —— 载入两个模型 ——
   const loaded: Loaded[] = [];
   for (const asset of MORPHE_ASSETS) {
-    const model = core.createModel(bytes(asset.model));
+    const model = core.createModel(bytes(asset.pack ?? asset.model!));
     $('stats').textContent = `正在加载 ${asset.version} ${asset.title}…`;
     await new Promise((r) => setTimeout(r, 0));
-    const png = new Blob([core.unsealTexture(bytes(asset.texture)) as BlobPart], { type: 'image/png' });
+    const pngBytes = asset.pack ? model.packTextures()[0] : core.unsealTexture(bytes(asset.texture!));
+    const png = new Blob([pngBytes as BlobPart], { type: 'image/png' });
     const url = URL.createObjectURL(png);
     const img = new Image();
     img.src = url;
@@ -213,6 +215,20 @@ async function main(): Promise<void> {
     py = (my - cur.asset.info.head[1]) / reach;
   });
 
+  // 点一下角色：问核心点中了哪个区域，并做出反应
+  const REACT: Record<string, string> = { head: 'nod', body: 'startle', hairpin: 'tilt' };
+  const AREA: Record<string, string> = { head: '头', body: '身体', hairpin: '发夹' };
+  canvas.addEventListener('pointerdown', (e) => {
+    const r = canvas.getBoundingClientRect();
+    const m = cur.model;
+    const fit = Math.min(r.width / m.width, r.height / m.height) * view.scale;
+    const hit = m.hitTest(view.x + (e.clientX - r.left - r.width / 2) / fit, view.y + (e.clientY - r.top - r.height / 2) / fit);
+    if (!hit) return;
+    const played = REACT[hit] ? m.playMotion(REACT[hit], GESTURE_LAYER, PRIORITY_NORMAL) : false;
+    eventNote = `点中：${AREA[hit] ?? hit}` + (played ? '' : '（上一个动作还没播完）');
+    eventUntil = clock + 1.5;
+  });
+
   // 一段“慢慢过去、停一下、慢慢回来”的曲线：u 在 0..1
   const there = (u: number) => (u < 0.3 ? ease(u / 0.3) : u < 0.7 ? 1 : 1 - ease((u - 0.7) / 0.3));
 
@@ -354,6 +370,8 @@ async function main(): Promise<void> {
       play: (name: string, forced = false) => cur.model.playMotion(name, GESTURE_LAYER, forced ? PRIORITY_FORCE : PRIORITY_NORMAL),
       expression: (name: string | null) => cur.model.setExpression(name),
       note: () => note.textContent,
+      hit: (x: number, y: number) => cur.model.hitTest(x, y),
+      user: (key: string) => cur.model.user(0, 0, key),
       zoom: (x: number, y: number, scale: number) => { testView = scale > 0 ? { name: '', scale, x, y, beyond: true } : null; },
     };
     frame(1 / 60);

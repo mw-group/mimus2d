@@ -48,11 +48,11 @@ enum {
     MIMUS_ERR_MOTION = 13      /* 动作或表情的数据不合法 */
 };
 
-enum { MIMUS_KIND_MODEL = 1, MIMUS_KIND_TEXTURE = 2 };
+enum { MIMUS_KIND_MODEL = 1, MIMUS_KIND_TEXTURE = 2, MIMUS_KIND_PACK = 3 };
 #define MIMUS_SEAL_HEADER 32
 
 enum { MIMUS_BLEND_NORMAL = 0, MIMUS_BLEND_ADD = 1, MIMUS_BLEND_MULTIPLY = 2 };
-enum { MIMUS_MESH_MASK_INVERTED = 1 };
+enum { MIMUS_MESH_MASK_INVERTED = 1, MIMUS_MESH_CULL = 2 /* 翻到背面时不画；正面 = 屏幕上顺时针（y 向下） */ };
 
 /* 版本号：major<<16 | minor<<8 | patch */
 MIMUS_API uint32_t mimus_version(void);
@@ -66,6 +66,19 @@ MIMUS_API uint32_t mimus_version(void);
  * mimus_sealed_only：这个构建是否只接受封装过的模型（正式发布用的构建返回 1）。 */
 MIMUS_API uint32_t mimus_unseal(void* data, uint32_t size, uint32_t kind);
 MIMUS_API uint32_t mimus_sealed_only(void);
+
+/* 模型包：一个文件里装模型、贴图和别的附带文件，通常整个封装（加密）成一个文件。
+ *
+ * 用法：把文件读进 8 字节对齐的内存 → mimus_unseal(data, size, MIMUS_KIND_PACK)
+ *   → 同一个 data、size 直接交给 mimus_validate / mimus_model_memory_size / mimus_model_init（用包里的第一个模型）
+ *   → 用下面的函数取出贴图等其他文件。data 在模型使用期间必须保持有效。
+ * 包不合法（或还没解封）时 mimus_pack_count 返回 0，其余函数返回 0 或 NULL。 */
+enum { MIMUS_PACK_MODEL = 1, MIMUS_PACK_TEXTURE = 2, MIMUS_PACK_OTHER = 3 };
+MIMUS_API uint32_t    mimus_pack_count(const void* data, uint32_t size);
+MIMUS_API uint32_t    mimus_pack_kind(const void* data, uint32_t size, uint32_t i);
+MIMUS_API const char* mimus_pack_name(const void* data, uint32_t size, uint32_t i);
+MIMUS_API const void* mimus_pack_data(const void* data, uint32_t size, uint32_t i);
+MIMUS_API uint32_t    mimus_pack_size(const void* data, uint32_t size, uint32_t i);
 
 /* 加载 */
 MIMUS_API int32_t      mimus_validate(const void* data, uint32_t size);
@@ -161,6 +174,23 @@ MIMUS_API const char* mimus_expression_name(const mimus_model* m, uint32_t i);
 MIMUS_API int32_t     mimus_expression_find(const mimus_model* m, const char* name);
 MIMUS_API void        mimus_expression_set(mimus_model* m, int32_t expr, float fade);
 MIMUS_API int32_t     mimus_expression_current(const mimus_model* m);
+
+/* 点击区域：模型里给某些网格起了名字。mimus_hit_test 返回盖住 (x, y) 的最上面那个区域的序号，-1 = 没点中。
+ * x、y 是画布像素，和网格顶点同一坐标系；按 mimus_update 之后的形状判断，完全透明的网格不算。 */
+MIMUS_API uint32_t    mimus_hit_count(const mimus_model* m);
+MIMUS_API const char* mimus_hit_name(const mimus_model* m, uint32_t i);
+MIMUS_API uint32_t    mimus_hit_mesh(const mimus_model* m, uint32_t i);
+MIMUS_API int32_t     mimus_hit_test(const mimus_model* m, float x, float y);
+
+/* 自定义数据：挂在模型或某个对象上的 键 → 值。核心不解释内容，原样交给宿主。 */
+enum { MIMUS_USER_MODEL = 0, MIMUS_USER_PARAM = 1, MIMUS_USER_GROUP = 2, MIMUS_USER_MESH = 3,
+       MIMUS_USER_DEFORMER = 4, MIMUS_USER_MOTION = 5, MIMUS_USER_EXPRESSION = 6 };
+MIMUS_API const char* mimus_user_data(const mimus_model* m, uint32_t kind, uint32_t target, const char* key); /* 没有 = NULL */
+MIMUS_API uint32_t    mimus_user_count(const mimus_model* m);
+MIMUS_API uint32_t    mimus_user_kind(const mimus_model* m, uint32_t i);
+MIMUS_API uint32_t    mimus_user_target(const mimus_model* m, uint32_t i);
+MIMUS_API const char* mimus_user_key(const mimus_model* m, uint32_t i);
+MIMUS_API const char* mimus_user_value(const mimus_model* m, uint32_t i);
 
 /* 网格（不变的部分） */
 MIMUS_API uint32_t        mimus_mesh_count(const mimus_model* m);

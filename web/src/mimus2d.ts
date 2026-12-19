@@ -50,6 +50,20 @@ interface CoreExports {
   mimus_mesh_multiply_color(m: Ptr, i: number): number;
   mimus_mesh_screen_color(m: Ptr, i: number): number;
   mimus_mesh_color(m: Ptr, i: number): Ptr;
+  mimus_pack_count(data: Ptr, size: number): number;
+  mimus_pack_kind(data: Ptr, size: number, i: number): number;
+  mimus_pack_name(data: Ptr, size: number, i: number): Ptr;
+  mimus_pack_data(data: Ptr, size: number, i: number): Ptr;
+  mimus_pack_size(data: Ptr, size: number, i: number): number;
+  mimus_hit_count(m: Ptr): number;
+  mimus_hit_name(m: Ptr, i: number): Ptr;
+  mimus_hit_mesh(m: Ptr, i: number): number;
+  mimus_hit_test(m: Ptr, x: number, y: number): number;
+  mimus_user_count(m: Ptr): number;
+  mimus_user_kind(m: Ptr, i: number): number;
+  mimus_user_target(m: Ptr, i: number): number;
+  mimus_user_key(m: Ptr, i: number): Ptr;
+  mimus_user_value(m: Ptr, i: number): Ptr;
   mimus_mesh_positions(m: Ptr, i: number): Ptr;
   mimus_mesh_opacity(m: Ptr, i: number): number;
   mimus_mesh_changed(m: Ptr, i: number): number;
@@ -92,6 +106,9 @@ const ERRORS: Record<number, string> = {
 const SEAL_HEADER = 32;
 const KIND_MODEL = 1;
 const KIND_TEXTURE = 2;
+const KIND_PACK = 3;
+export const PACK_MODEL = 1, PACK_TEXTURE = 2, PACK_OTHER = 3;
+export interface PackFile { kind: number; name: string; data: Uint8Array; }
 
 function isSealed(b: Uint8Array): boolean {
   return b.length >= 4 && b[0] === 0x4d && b[1] === 0x49 && b[2] === 0x4d && b[3] === 0x58;   // "MIMX"
@@ -168,6 +185,8 @@ export interface MeshInfo {
   texture: number;
   blend: number;
   maskInverted: boolean;
+  /** 翻到背面时不画 */
+  cull: boolean;
   masks: number[];
   multiply: [number, number, number, number];
   screen: [number, number, number, number];
@@ -189,12 +208,18 @@ export class MimusModel {
   readonly meshes: MeshInfo[] = [];
   readonly motions: MotionInfo[] = [];
   readonly expressions: string[] = [];
+  /** 点击区域的名字 */
+  readonly hitAreas: string[] = [];
+  /** 自定义数据。kind：0 模型，1 参数，2 组，3 网格，4 变形器，5 动作，6 表情 */
+  readonly userData: { kind: number; target: number; key: string; value: string }[] = [];
   /** 上一次 update() 核心花的时间（毫秒） */
   lastUpdateMs = 0;
 
   private readonly x: CoreExports;
   private readonly m: Ptr;
   private readonly paramPtr: Ptr;
+  private readonly dataPtr: Ptr;
+  private readonly dataSize: number;
   private readonly groupPtr: Ptr;
   private readonly orderPtr: Ptr;
   private readonly posPtr: Ptr[] = [];
@@ -208,7 +233,11 @@ export class MimusModel {
     const data = x.mimus_wasm_alloc(file.length);
     if (!data) throw new Error('Mimus2D: 内存不足');
     new Uint8Array(x.memory.buffer, data, file.length).set(file);
-    if (isSealed(file) && !x.mimus_unseal(data, file.length, KIND_MODEL))
+    // 封装文件头里写着类型：单独的模型，或者模型包（模型 + 贴图 + 附带文件）
+    const sealedKind = isSealed(file) ? file[6] | (file[7] << 8) : 0;
+    this.dataPtr = data;
+    this.dataSize = file.length;
+    if (sealedKind && !x.mimus_unseal(data, file.length, sealedKind === KIND_PACK ? KIND_PACK : KIND_MODEL))
       throw new Error('Mimus2D: 模型校验失败（文件被改过，或不是用这个项目的密钥封装的）');
     const err = x.mimus_validate(data, file.length);
     if (err) throw new Error('Mimus2D: 模型文件无效（' + (ERRORS[err] ?? err) + '）');
@@ -237,6 +266,9 @@ export class MimusModel {
     for (let i = 0; i < x.mimus_motion_count(m); i++)
       this.motions.push({ name: this.str(x.mimus_motion_name(m, i)), duration: x.mimus_motion_duration(m, i), loop: !!x.mimus_motion_loops(m, i) });
     for (let i = 0; i < x.mimus_expression_count(m); i++) this.expressions.push(this.str(x.mimus_expression_name(m, i)));
+    for (let i = 0; i < x.mimus_hit_count(m); i++) this.hitAreas.push(this.str(x.mimus_hit_name(m, i)));
+    for (let i = 0; i < x.mimus_user_count(m); i++)
+      this.userData.push({ kind: x.mimus_user_kind(m, i), target: x.mimus_user_target(m, i), key: this.str(x.mimus_user_key(m, i)), value: this.str(x.mimus_user_value(m, i)) });
     const buf = x.memory.buffer;
     for (let i = 0; i < x.mimus_mesh_count(m); i++) {
       const vc = x.mimus_mesh_vertex_count(m, i);
@@ -249,6 +281,7 @@ export class MimusModel {
         texture: x.mimus_mesh_texture(m, i),
         blend: x.mimus_mesh_blend(m, i),
         maskInverted: (x.mimus_mesh_flags(m, i) & 1) !== 0,
+        cull: (x.mimus_mesh_flags(m, i) & 2) !== 0,
         masks: Array.from(new Uint32Array(buf, x.mimus_mesh_masks(m, i), mc)),
         multiply: rgba(x.mimus_mesh_multiply_color(m, i)),
         screen: rgba(x.mimus_mesh_screen_color(m, i)),
@@ -337,6 +370,32 @@ export class MimusModel {
   }
   /** 动作里“模型整体透明度”曲线的结果，画的时候乘上去 */
   get motionOpacity(): number { return this.x.mimus_model_opacity(this.m); }
+
+  /** 如果这个模型是从模型包加载的：包里的全部文件（贴图、附带文件）。不是包则返回空。数据是拷贝出来的。 */
+  packFiles(): PackFile[] {
+    const x = this.x, out: PackFile[] = [];
+    for (let i = 0; i < x.mimus_pack_count(this.dataPtr, this.dataSize); i++) {
+      const p = x.mimus_pack_data(this.dataPtr, this.dataSize, i), n = x.mimus_pack_size(this.dataPtr, this.dataSize, i);
+      out.push({
+        kind: x.mimus_pack_kind(this.dataPtr, this.dataSize, i),
+        name: this.str(x.mimus_pack_name(this.dataPtr, this.dataSize, i)),
+        data: new Uint8Array(x.memory.buffer, p, n).slice(),
+      });
+    }
+    return out;
+  }
+  /** 模型包里的贴图（按顺序），PNG 等原始文件内容 */
+  packTextures(): Uint8Array[] { return this.packFiles().filter((f) => f.kind === PACK_TEXTURE).map((f) => f.data); }
+
+  /** 画布上的点 (x, y) 点中了哪个点击区域；没点中返回 null。要在 update() 之后调用。 */
+  hitTest(x: number, y: number): string | null {
+    const i = this.x.mimus_hit_test(this.m, x, y);
+    return i >= 0 ? this.hitAreas[i] : null;
+  }
+  /** 取自定义数据；没有返回 undefined。target 是对象的序号（模型本身填 0）。 */
+  user(kind: number, target: number, key: string): string | undefined {
+    return this.userData.find((u) => u.kind === kind && u.target === target && u.key === key)?.value;
+  }
 
   // —— 表情 ——
   /** 换表情：传名字或序号，-1 或 null = 回到没有表情。fade 不传 = 用表情自带的秒数。 */
@@ -559,6 +618,9 @@ export class MimusRenderer {
     this.bindMesh(i);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.textures[mesh.texture] ?? null);
+    // 背面剔除：编译器把三角形整理成“在屏幕上（y 向下）顺时针”为正面，这里告诉 GL 顺时针是正面。
+    // （用测试模型实际验证过：正常时显示，左右翻转后消失。）
+    if (mesh.cull) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CW); } else gl.disable(gl.CULL_FACE);
     const col = this.model.color(i);
     gl.uniform4f(this.u.uMultiply, col[0], col[1], col[2], 1);
     gl.uniform4f(this.u.uScreen, col[3], col[4], col[5], 0);

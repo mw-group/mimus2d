@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build
 
-CORE="core/src/model.cpp core/src/eval.cpp core/src/behave.cpp core/src/motion.cpp core/src/seal.cpp core/src/crypto.cpp"
+CORE="core/src/model.cpp core/src/eval.cpp core/src/behave.cpp core/src/motion.cpp core/src/pack.cpp core/src/seal.cpp core/src/crypto.cpp"
 STRICT="-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti"
 KEY="${MIMUS_KEY:-keys/dev.key}"
 
@@ -15,7 +15,8 @@ python3 tools/gen_key_inc.py "$KEY" build/mimus_key.inc
 KEYED="-DMIMUS_HAVE_KEY -Ibuild"
 
 echo "== 编译测试模型"
-python3 tests/make_models.py build/basic.json build/behave.json build/motion.json build/extra.json
+python3 tests/make_models.py build/basic.json build/behave.json build/motion.json build/extra.json build/v15.json
+python3 tools/mimusc.py build/v15.json build/v15.mimus
 python3 tools/mimusc.py build/extra.json build/extra.mimus
 python3 tools/mimusc.py build/motion.json build/motion.mimus
 python3 tools/mimusc.py build/basic.json build/basic.mimus
@@ -23,6 +24,9 @@ python3 tools/mimusc.py build/behave.json build/behave.mimus
 python3 demo/make_placeholder.py build/placeholder.json build/placeholder.png
 python3 tools/mimus_seal.py "$KEY" model build/basic.mimus build/basic.sealed
 python3 tools/mimus_seal.py "$KEY" texture build/placeholder.png build/placeholder.png.sealed
+echo "模型包测试用的附带文件" > build/notes.txt
+python3 tools/mimus_pack.py build/v15.mimp build/v15.mimus build/placeholder.png notes.txt=build/notes.txt
+python3 tools/mimus_seal.py "$KEY" pack build/v15.mimp build/v15.mimp.sealed
 
 echo "== 原生测试（AddressSanitizer + UBSan）"
 # 带越界检查的构建默认用 g++（有些 clang 安装不带 sanitizer 运行库），可用 SAN_CXX 覆盖
@@ -35,6 +39,12 @@ ${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_motion.cpp -o build/test_mo
 ./build/test_motion build/motion.mimus
 ${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_extra.cpp -o build/test_extra
 ./build/test_extra build/extra.mimus
+${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_v15.cpp -o build/test_v15
+./build/test_v15 build/v15.mimus
+${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_pack.cpp -o build/test_pack
+./build/test_pack build/v15.mimp build/v15.mimp.sealed build/v15.mimus build/placeholder.png build/notes.txt
+${SAN_CXX:-g++} $STRICT $SAN $KEYED -DMIMUS_SEALED_ONLY $CORE tests/test_pack.cpp -o build/test_pack_sealed
+./build/test_pack_sealed build/v15.mimp build/v15.mimp.sealed build/v15.mimus build/placeholder.png build/notes.txt
 ${SAN_CXX:-g++} $STRICT $SAN $KEYED -DMIMUS_SEALED_ONLY $CORE tests/test_core.cpp -o build/test_core_sealed
 ./build/test_core_sealed build/basic.mimus build/basic.sealed build/placeholder.png build/placeholder.png.sealed
 
@@ -58,6 +68,9 @@ python3 tests/compare.py build/dump_native_motion.txt build/dump_wasm_motion.txt
 ./build/dump build/extra.mimus > build/dump_native_extra.txt
 node tests/wasm_dump.mjs build/mimus2d_core.wasm build/extra.mimus > build/dump_wasm_extra.txt
 python3 tests/compare.py build/dump_native_extra.txt build/dump_wasm_extra.txt
+./build/dump build/v15.mimus > build/dump_native_v15.txt
+node tests/wasm_dump.mjs build/mimus2d_core.wasm build/v15.mimus > build/dump_wasm_v15.txt
+python3 tests/compare.py build/dump_native_v15.txt build/dump_wasm_v15.txt
 
 
 
