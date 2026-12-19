@@ -148,6 +148,37 @@ async function main(): Promise<void> {
   const GESTURE_LAYER = 1;      // 小动作放在第 1 层，第 0 层留给以后的待机动作
   let eventNote = '', eventUntil = 0, clock = 0;
   const lip = new TextLipSync();
+  // 性能测试：按一下跑 10 秒，记下每一帧的间隔、核心计算和提交绘制各花了多久，结束后给出一段可以复制的结果
+  const benchBtn = document.getElementById('bench') as HTMLButtonElement | null;
+  const benchOut = document.getElementById('benchout');
+  const BENCH_SECONDS = 10;
+  let bench: { gap: number[]; core: number[]; draw: number[]; upload: number; time: number } | null = null;
+  let tCore = 0, tDraw = 0, uploaded = 0;
+  let skipDraw = false;       // 测试时快进用：只算不画
+  const pct = (a: number[], q: number) => a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))] : 0;
+  const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(a.length, 1);
+  function benchReport(): string {
+    const b = bench!;
+    const verts = cur.model.meshes.reduce((n, m) => n + m.vertexCount, 0);
+    const info = (gl!.getExtension('WEBGL_debug_renderer_info') as { UNMASKED_RENDERER_WEBGL: number } | null);
+    return [
+      `Mimus2D 性能测试 · ${cur.asset.version} ${cur.asset.title} · 核心 ${core.version}`,
+      `模型：${cur.model.meshes.length} 个网格，${verts} 个顶点；画布 ${canvas.width}×${canvas.height}（像素比 ${(window.devicePixelRatio || 1).toFixed(2)}）`,
+      `帧率：平均 ${(1000 / avg(b.gap)).toFixed(1)} FPS；最慢的 1% 帧 ${pct(b.gap, 0.99).toFixed(1)} 毫秒；最慢一帧 ${Math.max(...b.gap).toFixed(1)} 毫秒（共 ${b.gap.length} 帧）`,
+      `核心计算：平均 ${avg(b.core).toFixed(3)} 毫秒；最慢的 1% ${pct(b.core, 0.99).toFixed(3)} 毫秒`,
+      `提交绘制：平均 ${avg(b.draw).toFixed(3)} 毫秒；最慢的 1% ${pct(b.draw, 0.99).toFixed(3)} 毫秒；每帧 ${cur.renderer.drawCalls} 次绘制，上传 ${Math.round(b.upload / b.gap.length)} 个顶点`,
+      `显卡：${info ? gl!.getParameter(info.UNMASKED_RENDERER_WEBGL) : '（浏览器不提供）'}`,
+      `浏览器：${navigator.userAgent}`,
+    ].join('\n');
+  }
+  benchBtn?.addEventListener('click', () => {
+    if (bench) return;
+    const idle = document.getElementById('idle') as HTMLInputElement | null;
+    if (idle && !idle.checked) { idle.checked = true; idle.dispatchEvent(new Event('change')); }
+    bench = { gap: [], core: [], draw: [], upload: 0, time: 0 };
+    benchBtn.disabled = true;
+    if (benchOut) benchOut.textContent = `正在测试，请保持这个页面在前台 ${BENCH_SECONDS} 秒…`;
+  });
   const sayBox = $<HTMLInputElement>('saytext'), sayOut = $('sayout');
   $('say').addEventListener('click', () => { lip.start(sayBox.value, 8); });
   let testView: View | null = null;      // 自动检查时用来对准某一处放大
@@ -327,13 +358,17 @@ async function main(): Promise<void> {
     }
     // 发夹：有姿势切换数据的模型用它来戴上、摘下（淡入淡出）；没有的旧模型直接不画
     if (model.poses.length) model.setPose('hairpin', hidePin.checked ? null : 'hairpin');
+    tCore = performance.now();
     model.advance(dt);
+    tCore = performance.now() - tCore;
     for (const ev of model.events()) { eventNote = `事件：${ev.name}（动作 ${ev.motion}）`; eventUntil = clock + 1.5; }
     if (clock < eventUntil) message = (message ? message + '；' : '') + eventNote;
     const playing = model.currentMotion(GESTURE_LAYER);
     if (playing >= 0) message = (message ? message + '；' : '') + `动作：${model.motions[playing].name} ${model.motionTime(GESTURE_LAYER).toFixed(1)}s`;
     note.textContent = message;
+    const tUpdate = performance.now();
     model.update();
+    tCore += performance.now() - tUpdate;      // 只算核心的两次调用，不含页面自己更新文字的时间
     model.params.forEach((p, i) => {
       const val = auto ? model.finalParam(i) : Number(sliders[i].value);
       if (auto) sliders[i].value = String(val);
@@ -364,13 +399,26 @@ async function main(): Promise<void> {
       gl!.enable(gl!.SCISSOR_TEST);
       gl!.scissor(left, canvas.height - top - sh, sw, sh);
     }
-    cur.renderer.draw({
+    uploaded = 0;
+    if (bench) model.meshes.forEach((mm, k) => { if (model.dirty[k]) uploaded += mm.vertexCount; });
+    tDraw = performance.now();
+    if (!skipDraw) cur.renderer.draw({
       scale: view.scale, offsetX: model.width / 2 - view.x, offsetY: model.height / 2 - view.y,
       wireframe: wire.checked, solo: solo >= 0 ? solo : undefined,
       time: clock,
       hidden: hidePin.checked && !model.poses.length ? new Set(model.meshes.map((m, k) => (m.name === 'hairpin_star' ? k : -1)).filter((k) => k >= 0)) : undefined,
     });
     gl!.disable(gl!.SCISSOR_TEST);
+    tDraw = performance.now() - tDraw;
+    if (bench) {
+      if (bench.time > 0.5) { bench.gap.push(dt * 1000); bench.core.push(tCore); bench.draw.push(tDraw); bench.upload += uploaded; }   // 头半秒不算
+      bench.time += dt;
+      if (bench.time >= BENCH_SECONDS + 0.5) {
+        if (benchOut) benchOut.textContent = benchReport();
+        bench = null;
+        if (benchBtn) benchBtn.disabled = false;
+      }
+    }
 
     smoothMs += (model.lastUpdateMs - smoothMs) * 0.05;
     if (meter.tick(dt)) {
@@ -395,6 +443,10 @@ async function main(): Promise<void> {
       vowel: (v: number, level = 1) => cur.model.setVowel(v, level),
       hit: (x: number, y: number) => cur.model.hitTest(x, y),
       user: (key: string) => cur.model.user(0, 0, key),
+      bench: () => { benchBtn?.click(); },
+      // 快进：只算不画，最后补画一帧（等物理停稳时用，比一帧一帧画快得多）
+      settle: (seconds: number) => { skipDraw = true; for (let t = 0; t < seconds; t += 0.1) frame(0.1); skipDraw = false; frame(1 / 60); },
+      benchText: () => benchOut?.textContent ?? '',
       zoom: (x: number, y: number, scale: number) => { testView = scale > 0 ? { name: '', scale, x, y, beyond: true } : null; },
     };
     frame(1 / 60);

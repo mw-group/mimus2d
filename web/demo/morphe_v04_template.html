@@ -137,6 +137,12 @@
     <div id="params"></div>
     <p class="note">拖动任何滑块会关掉所有自动和测试模式。各个模式可以同时开。</p>
   </div>
+  <div>
+    <h2>性能测试</h2>
+    <button id="bench" type="button">跑 10 秒性能测试</button>
+    <pre id="benchout" class="note" style="white-space:pre-wrap;user-select:all;margin-top:6px" aria-live="polite"></pre>
+    <p class="note">测的是当前选中的模型和取景，自动待机会被打开。结果可以整段复制。</p>
+  </div>
   <div id="stats">正在加载…</div>
 </aside>
 <script>
