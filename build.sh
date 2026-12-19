@@ -93,4 +93,8 @@ if [ -d web/node_modules ] && [ -f "$MORPHE_ASSETS/morphe-bust-v03/layers.json" 
   echo "== Morphe v03 测试页（含 v02 对比）"
   python3 web/build_morphe_v03.py "$MORPHE_ASSETS"
 fi
+if [ -d web/node_modules ] && [ -f "$MORPHE_ASSETS/morphe-bust-v04/layers.json" ]; then
+  echo "== Morphe v04 测试页（含 v03 对比）"
+  python3 web/build_morphe_v04.py "$MORPHE_ASSETS"
+fi
 echo "== 全部通过"
