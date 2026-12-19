@@ -55,9 +55,13 @@ if [ -d web/node_modules ]; then
 else
   echo "== 跳过演示页（先在 web/ 里运行 npm install）"
 fi
-MORPHE_DIR="${MORPHE_DIR:-../codex/assets/mimus2d/morphe-fullbody-v01}"
-if [ -d web/node_modules ] && [ -f "$MORPHE_DIR/model.json" ]; then
-  echo "== Morphe 测试页"
-  python3 web/build_morphe.py "$MORPHE_DIR"
+MORPHE_ASSETS="${MORPHE_ASSETS:-../codex/assets/mimus2d}"
+if [ -d web/node_modules ] && [ -f "$MORPHE_ASSETS/morphe-fullbody-v01/model.json" ]; then
+  echo "== Morphe v01 测试页"
+  python3 web/build_morphe.py "$MORPHE_ASSETS/morphe-fullbody-v01"
+fi
+if [ -d web/node_modules ] && [ -f "$MORPHE_ASSETS/morphe-bust-v02/layers.json" ]; then
+  echo "== Morphe v02 测试页"
+  python3 web/build_morphe_v02.py "$MORPHE_ASSETS"
 fi
 echo "== 全部通过"

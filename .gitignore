@@ -6,3 +6,6 @@ node_modules/
 keys/
 *.key
 mimus_key.inc
+web/demo.html
+web/morphe.html
+web/morphe_v02.html
