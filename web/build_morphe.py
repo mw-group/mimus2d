@@ -2,7 +2,7 @@
 """生成 web/morphe.html：Morphe 接入测试页，双击即可打开。
 
 素材取自 Codex 的交付目录（不复制、不修改），默认位置是和 mimus2d 并列的
-codex/assets/mimus2d/morphe-fullbody-v01，也可以用第一个命令行参数指定。
+仓库内的 assets/morphe-fullbody-v01，也可以用第一个命令行参数指定。
 核心用发布版，模型和贴图都用项目密钥封装。需要先运行过 ./build.sh 的前半部分。
 """
 import json
@@ -12,7 +12,7 @@ import sys
 
 from buildlib import b64, build, bundle, fill, root, sealed
 
-src = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else root.parent / "codex/assets/mimus2d/morphe-fullbody-v01"
+src = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else root / "assets/morphe-fullbody-v01"
 if not (src / "model.json").exists():
     sys.exit(f"找不到 Codex 的素材目录: {src}")
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """生成 web/morphe_v02.html：Morphe v02 测试页（半身 + 全身），双击即可打开。
 
-素材取自 Codex 的交付目录（不复制、不修改）。默认位置是和 mimus2d 并列的 codex/assets/mimus2d，
+素材是 Codex 交付的分层图（不修改）。默认位置是仓库内的 assets/，
 也可以用第一个命令行参数指定。核心用发布版，模型和图集都用项目密钥封装。
 需要先运行过 ./build.sh 的前半部分。
 """
@@ -12,7 +12,7 @@ import sys
 
 from buildlib import b64, build, bundle, fill, root, sealed
 
-assets = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else root.parent / "codex/assets/mimus2d"
+assets = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else root / "assets"
 bust, full, v01 = assets / "morphe-bust-v02", assets / "morphe-fullbody-v02", assets / "morphe-fullbody-v01"
 for d in (bust, full, v01):
     if not d.exists():

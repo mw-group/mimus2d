@@ -55,7 +55,7 @@ if [ -d web/node_modules ]; then
 else
   echo "== 跳过演示页（先在 web/ 里运行 npm install）"
 fi
-MORPHE_ASSETS="${MORPHE_ASSETS:-../codex/assets/mimus2d}"
+MORPHE_ASSETS="${MORPHE_ASSETS:-assets}"
 if [ -d web/node_modules ] && [ -f "$MORPHE_ASSETS/morphe-fullbody-v01/model.json" ]; then
   echo "== Morphe v01 测试页"
   python3 web/build_morphe.py "$MORPHE_ASSETS/morphe-fullbody-v01"

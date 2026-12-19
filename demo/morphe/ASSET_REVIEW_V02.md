@@ -1,7 +1,7 @@
 # Morphe 分层素材 v02 · 评估
 
 - 日期：2026-12-20
-- 对象：`codex/assets/mimus2d/morphe-bust-v02/`（40 层）和 `morphe-fullbody-v02/`（59 层），Codex 交付，原件未改动
+- 对象：`assets/morphe-bust-v02/`（40 层）和 `morphe-fullbody-v02/`（59 层），Codex 交付，原件未改动；原始位置是 edges 仓库的 `codex/assets/mimus2d/`
 - 评估方式：用 Mimus2D 自己的绑定工具（`demo/morphe/rig_v02.py`）从 PNG 生成模型，
   在无头 Chrome 里跑各种姿势和测试模式并截图，逐层查看 PNG。没有在真机和 Safari 上看过。
 

@@ -1,7 +1,7 @@
 # Morphe 全身分层 v01 · 素材评估
 
 - 日期：2026-12-20
-- 对象：`codex/assets/mimus2d/morphe-fullbody-v01/`（Codex 交付，原件未改动）
+- 对象：`assets/morphe-fullbody-v01/`（Codex 交付，原件未改动；原始位置是 edges 仓库的 `codex/assets/mimus2d/`）
 - 评估方式：用 Mimus2D 核心和 WebGL 绘制层加载 `morphe.mimus`，逐层查看 48 张 PNG，
   在无头 Chrome 里跑各种姿势并截图。没有在真机和 Safari 上看过。
 
