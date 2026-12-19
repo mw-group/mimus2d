@@ -4,27 +4,42 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build
 
-CORE="core/src/model.cpp core/src/eval.cpp"
+CORE="core/src/model.cpp core/src/eval.cpp core/src/seal.cpp core/src/crypto.cpp"
 STRICT="-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti"
+KEY="${MIMUS_KEY:-keys/dev.key}"
+
+echo "== 密钥"
+# 开发用的密钥只在本机生成，不进 git。正式项目用 MIMUS_KEY 指定自己的密钥文件。
+[ -f "$KEY" ] || python3 tools/gen_key_inc.py --new "$KEY"
+python3 tools/gen_key_inc.py "$KEY" build/mimus_key.inc
+KEYED="-DMIMUS_HAVE_KEY -Ibuild"
 
 echo "== 编译测试模型"
 python3 tests/make_models.py build/basic.json
 python3 tools/mimusc.py build/basic.json build/basic.mimus
+python3 demo/make_placeholder.py build/placeholder.json build/placeholder.png
+python3 tools/mimus_seal.py "$KEY" model build/basic.mimus build/basic.sealed
+python3 tools/mimus_seal.py "$KEY" texture build/placeholder.png build/placeholder.png.sealed
 
 echo "== 原生测试（AddressSanitizer + UBSan）"
 # 带越界检查的构建默认用 g++（有些 clang 安装不带 sanitizer 运行库），可用 SAN_CXX 覆盖
-${SAN_CXX:-g++} $STRICT -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
-    $CORE tests/test_core.cpp -o build/test_core
-./build/test_core build/basic.mimus
+SAN="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined"
+${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_core.cpp -o build/test_core
+./build/test_core build/basic.mimus build/basic.sealed build/placeholder.png build/placeholder.png.sealed
+${SAN_CXX:-g++} $STRICT $SAN $KEYED -DMIMUS_SEALED_ONLY $CORE tests/test_core.cpp -o build/test_core_sealed
+./build/test_core_sealed build/basic.mimus build/basic.sealed build/placeholder.png build/placeholder.png.sealed
 
 echo "== WASM 构建"
-clang++ $STRICT --target=wasm32 -O2 -nostdlib -ffreestanding -fvisibility=hidden \
-    -Wl,--no-entry -Wl,--export-dynamic -Wl,--export=__heap_base -Wl,--strip-all \
-    $CORE core/src/wasm_rt.cpp -o build/mimus2d_core.wasm
-echo "   mimus2d_core.wasm: $(wc -c < build/mimus2d_core.wasm) 字节"
+WASM="--target=wasm32 -O2 -nostdlib -ffreestanding -fvisibility=hidden -Wl,--no-entry -Wl,--export-dynamic -Wl,--export=__heap_base -Wl,--strip-all"
+# 开发版：明文和封装的模型都接受，导出名可读
+clang++ $STRICT $WASM $KEYED $CORE core/src/wasm_rt.cpp -o build/mimus2d_core.wasm
+# 发布版：只接受封装的模型，导出名换成无含义的短名字
+clang++ $STRICT $WASM $KEYED -DMIMUS_SEALED_ONLY $CORE core/src/wasm_rt.cpp -o build/mimus2d_core_release_named.wasm
+python3 tools/wasm_rename_exports.py build/mimus2d_core_release_named.wasm build/mimus2d_core_release.wasm build/export_map.json
+echo "   开发版 $(wc -c < build/mimus2d_core.wasm) 字节，发布版 $(wc -c < build/mimus2d_core_release.wasm) 字节"
 
 echo "== 原生与 WASM 对比"
-clang++ $STRICT -O2 $CORE tests/dump.cpp -o build/dump
+clang++ $STRICT -O2 $KEYED $CORE tests/dump.cpp -o build/dump
 ./build/dump build/basic.mimus > build/dump_native.txt
 node tests/wasm_dump.mjs build/mimus2d_core.wasm build/basic.mimus > build/dump_wasm.txt
 python3 tests/compare.py build/dump_native.txt build/dump_wasm.txt
