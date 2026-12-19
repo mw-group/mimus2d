@@ -1,0 +1,495 @@
+// Mimus2D 网页框架层：加载 WASM 核心和模型，用 WebGL 绘制。
+// 核心只算不画；这里负责贴图、遮罩、混合模式、乘色和屏幕色。
+
+type Ptr = number;
+
+interface CoreExports {
+  memory: WebAssembly.Memory;
+  mimus_wasm_alloc(size: number): Ptr;
+  mimus_wasm_reset(): void;
+  mimus_version(): number;
+  mimus_validate(data: Ptr, size: number): number;
+  mimus_model_memory_size(data: Ptr, size: number): number;
+  mimus_model_init(data: Ptr, size: number, mem: Ptr, memSize: number): Ptr;
+  mimus_canvas_width(m: Ptr): number;
+  mimus_canvas_height(m: Ptr): number;
+  mimus_texture_count(m: Ptr): number;
+  mimus_param_count(m: Ptr): number;
+  mimus_param_name(m: Ptr, i: number): Ptr;
+  mimus_param_min(m: Ptr, i: number): number;
+  mimus_param_max(m: Ptr, i: number): number;
+  mimus_param_default(m: Ptr, i: number): number;
+  mimus_param_values(m: Ptr): Ptr;
+  mimus_group_count(m: Ptr): number;
+  mimus_group_name(m: Ptr, i: number): Ptr;
+  mimus_group_opacities(m: Ptr): Ptr;
+  mimus_update(m: Ptr): void;
+  mimus_mesh_count(m: Ptr): number;
+  mimus_mesh_name(m: Ptr, i: number): Ptr;
+  mimus_mesh_vertex_count(m: Ptr, i: number): number;
+  mimus_mesh_uvs(m: Ptr, i: number): Ptr;
+  mimus_mesh_index_count(m: Ptr, i: number): number;
+  mimus_mesh_indices(m: Ptr, i: number): Ptr;
+  mimus_mesh_texture(m: Ptr, i: number): number;
+  mimus_mesh_blend(m: Ptr, i: number): number;
+  mimus_mesh_flags(m: Ptr, i: number): number;
+  mimus_mesh_mask_count(m: Ptr, i: number): number;
+  mimus_mesh_masks(m: Ptr, i: number): Ptr;
+  mimus_mesh_multiply_color(m: Ptr, i: number): number;
+  mimus_mesh_screen_color(m: Ptr, i: number): number;
+  mimus_mesh_positions(m: Ptr, i: number): Ptr;
+  mimus_mesh_opacity(m: Ptr, i: number): number;
+  mimus_mesh_changed(m: Ptr, i: number): number;
+  mimus_render_order(m: Ptr): Ptr;
+}
+
+const ERRORS: Record<number, string> = {
+  1: '文件太短', 2: '不是 .mimus 文件', 3: '文件版本不支持', 4: '内存没有对齐',
+  5: '块结构不合法', 6: '名字引用越界', 7: '参数不合法', 8: '组不合法',
+  9: '绑定不合法', 10: '变形器不合法', 11: '网格不合法',
+};
+
+export const BLEND_NORMAL = 0;
+export const BLEND_ADD = 1;
+export const BLEND_MULTIPLY = 2;
+
+/** WASM 核心。一个页面加载一次，可以创建多个模型。 */
+export class MimusCore {
+  private constructor(readonly x: CoreExports) {}
+
+  static async load(wasm: ArrayBuffer | Uint8Array): Promise<MimusCore> {
+    const { instance } = await WebAssembly.instantiate(wasm as BufferSource, {});
+    return new MimusCore(instance.exports as unknown as CoreExports);
+  }
+
+  get version(): string {
+    const v = this.x.mimus_version();
+    return `${v >> 16}.${(v >> 8) & 255}.${v & 255}`;
+  }
+
+  createModel(file: Uint8Array): MimusModel {
+    return new MimusModel(this, file);
+  }
+}
+
+export interface ParamInfo { name: string; min: number; max: number; def: number; }
+
+export interface MeshInfo {
+  name: string;
+  vertexCount: number;
+  indexCount: number;
+  texture: number;
+  blend: number;
+  maskInverted: boolean;
+  masks: number[];
+  multiply: [number, number, number, number];
+  screen: [number, number, number, number];
+  uvs: Float32Array;       // 拷贝出来的，不随内存变化
+  indices: Uint16Array;
+}
+
+function rgba(v: number): [number, number, number, number] {
+  return [(v & 255) / 255, ((v >>> 8) & 255) / 255, ((v >>> 16) & 255) / 255, ((v >>> 24) & 255) / 255];
+}
+
+/** 一个模型实例：设置参数 → update() → 读结果。 */
+export class MimusModel {
+  readonly width: number;
+  readonly height: number;
+  readonly textureCount: number;
+  readonly params: ParamInfo[] = [];
+  readonly groups: string[] = [];
+  readonly meshes: MeshInfo[] = [];
+  /** 上一次 update() 核心花的时间（毫秒） */
+  lastUpdateMs = 0;
+
+  private readonly x: CoreExports;
+  private readonly m: Ptr;
+  private readonly paramPtr: Ptr;
+  private readonly groupPtr: Ptr;
+  private readonly orderPtr: Ptr;
+  private readonly posPtr: Ptr[] = [];
+  private readonly paramIndex = new Map<string, number>();
+  private readonly groupIndex = new Map<string, number>();
+  /** 自上次绘制以来顶点变过的网格（给绘制层用） */
+  readonly dirty: Uint8Array;
+
+  constructor(core: MimusCore, file: Uint8Array) {
+    const x = (this.x = core.x);
+    const data = x.mimus_wasm_alloc(file.length);
+    if (!data) throw new Error('Mimus2D: 内存不足');
+    new Uint8Array(x.memory.buffer, data, file.length).set(file);
+    const err = x.mimus_validate(data, file.length);
+    if (err) throw new Error('Mimus2D: 模型文件无效（' + (ERRORS[err] ?? err) + '）');
+    const need = x.mimus_model_memory_size(data, file.length);
+    const mem = x.mimus_wasm_alloc(need);
+    const m = (this.m = need && mem ? x.mimus_model_init(data, file.length, mem, need) : 0);
+    if (!m) throw new Error('Mimus2D: 模型初始化失败');
+
+    this.width = x.mimus_canvas_width(m);
+    this.height = x.mimus_canvas_height(m);
+    this.textureCount = x.mimus_texture_count(m);
+    this.paramPtr = x.mimus_param_values(m);
+    this.groupPtr = x.mimus_group_opacities(m);
+    this.orderPtr = x.mimus_render_order(m);
+
+    for (let i = 0; i < x.mimus_param_count(m); i++) {
+      const name = this.str(x.mimus_param_name(m, i));
+      this.params.push({ name, min: x.mimus_param_min(m, i), max: x.mimus_param_max(m, i), def: x.mimus_param_default(m, i) });
+      this.paramIndex.set(name, i);
+    }
+    for (let i = 0; i < x.mimus_group_count(m); i++) {
+      const name = this.str(x.mimus_group_name(m, i));
+      this.groups.push(name);
+      this.groupIndex.set(name, i);
+    }
+    const buf = x.memory.buffer;
+    for (let i = 0; i < x.mimus_mesh_count(m); i++) {
+      const vc = x.mimus_mesh_vertex_count(m, i);
+      const ic = x.mimus_mesh_index_count(m, i);
+      const mc = x.mimus_mesh_mask_count(m, i);
+      this.meshes.push({
+        name: this.str(x.mimus_mesh_name(m, i)),
+        vertexCount: vc,
+        indexCount: ic,
+        texture: x.mimus_mesh_texture(m, i),
+        blend: x.mimus_mesh_blend(m, i),
+        maskInverted: (x.mimus_mesh_flags(m, i) & 1) !== 0,
+        masks: Array.from(new Uint32Array(buf, x.mimus_mesh_masks(m, i), mc)),
+        multiply: rgba(x.mimus_mesh_multiply_color(m, i)),
+        screen: rgba(x.mimus_mesh_screen_color(m, i)),
+        uvs: new Float32Array(buf, x.mimus_mesh_uvs(m, i), vc * 2).slice(),
+        indices: new Uint16Array(buf, x.mimus_mesh_indices(m, i), ic).slice(),
+      });
+      this.posPtr.push(x.mimus_mesh_positions(m, i));
+    }
+    this.dirty = new Uint8Array(this.meshes.length).fill(1);
+  }
+
+  private str(p: Ptr): string {
+    const bytes = new Uint8Array(this.x.memory.buffer);
+    let e = p;
+    while (bytes[e]) e++;
+    return new TextDecoder().decode(bytes.subarray(p, e));
+  }
+
+  findParam(name: string): number { return this.paramIndex.get(name) ?? -1; }
+  findGroup(name: string): number { return this.groupIndex.get(name) ?? -1; }
+
+  getParam(i: number): number {
+    return new Float32Array(this.x.memory.buffer, this.paramPtr, this.params.length)[i];
+  }
+
+  /** 按序号或名字设置参数；名字不存在时什么都不做。 */
+  setParam(which: number | string, value: number): void {
+    const i = typeof which === 'number' ? which : this.findParam(which);
+    if (i < 0 || i >= this.params.length) return;
+    new Float32Array(this.x.memory.buffer, this.paramPtr, this.params.length)[i] = value;
+  }
+
+  setGroupOpacity(which: number | string, value: number): void {
+    const i = typeof which === 'number' ? which : this.findGroup(which);
+    if (i < 0 || i >= this.groups.length) return;
+    new Float32Array(this.x.memory.buffer, this.groupPtr, this.groups.length)[i] = value;
+  }
+
+  update(): void {
+    const t = performance.now();
+    this.x.mimus_update(this.m);
+    this.lastUpdateMs = performance.now() - t;
+    for (let i = 0; i < this.meshes.length; i++) {
+      if (this.x.mimus_mesh_changed(this.m, i)) this.dirty[i] = 1;
+    }
+  }
+
+  /** 直接指向 WASM 内存的视图，只在下一次内存增长前有效；用完即弃。 */
+  positions(i: number): Float32Array {
+    return new Float32Array(this.x.memory.buffer, this.posPtr[i], this.meshes[i].vertexCount * 2);
+  }
+  opacity(i: number): number { return this.x.mimus_mesh_opacity(this.m, i); }
+  renderOrder(): Uint32Array {
+    return new Uint32Array(this.x.memory.buffer, this.orderPtr, this.meshes.length);
+  }
+}
+
+// —— WebGL 绘制 ——
+
+const VS = `
+attribute vec2 aPos;
+attribute vec2 aUV;
+uniform vec4 uXform;      // 画布像素 → 裁剪空间：xy 缩放，zw 平移
+varying vec2 vUV;
+varying vec2 vScreen;
+void main() {
+  vec2 p = aPos * uXform.xy + uXform.zw;
+  vUV = aUV;
+  vScreen = p * 0.5 + 0.5;
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+
+// 贴图是预乘 alpha 的。乘色把颜色压暗，屏幕色把颜色提亮。
+const FS = `
+precision mediump float;
+uniform sampler2D uTex;
+uniform sampler2D uMask;
+uniform vec4 uMultiply;
+uniform vec4 uScreen;
+uniform float uOpacity;
+uniform float uMaskMode;   // 0 无遮罩，1 遮罩，2 反转遮罩
+varying vec2 vUV;
+varying vec2 vScreen;
+void main() {
+  vec4 c = texture2D(uTex, vUV);
+  c.rgb *= uMultiply.rgb;
+  c.rgb += uScreen.rgb * (c.a - c.rgb);
+  c *= uOpacity;
+  if (uMaskMode > 0.5) {
+    float m = texture2D(uMask, vScreen).a;
+    c *= uMaskMode > 1.5 ? 1.0 - m : m;
+  }
+  gl_FragColor = c;
+}`;
+
+const FS_FLAT = `
+precision mediump float;
+uniform vec4 uColor;
+void main() { gl_FragColor = uColor; }`;
+
+interface MaskTarget { fbo: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number; }
+
+export interface DrawOptions {
+  /** 模型在画布上的缩放（1 = 模型画布正好撑满较短的一边） */
+  scale?: number;
+  /** 偏移，单位是模型画布像素 */
+  offsetX?: number;
+  offsetY?: number;
+  opacity?: number;
+  wireframe?: boolean;
+}
+
+export class MimusRenderer {
+  /** 上一帧的绘制调用次数（含遮罩） */
+  drawCalls = 0;
+
+  private readonly gl: WebGLRenderingContext;
+  private readonly prog: WebGLProgram;
+  private readonly flat: WebGLProgram;
+  private readonly u: Record<string, WebGLUniformLocation | null> = {};
+  private readonly textures: WebGLTexture[] = [];
+  private readonly posBuf: WebGLBuffer[] = [];
+  private readonly uvBuf: WebGLBuffer[] = [];
+  private readonly idxBuf: WebGLBuffer[] = [];
+  private readonly lineBuf: WebGLBuffer[] = [];
+  private readonly lineCount: number[] = [];
+  private readonly maskKey: string[] = [];
+  private readonly maskTargets = new Map<string, MaskTarget>();
+
+  constructor(gl: WebGLRenderingContext, readonly model: MimusModel, images: TexImageSource[]) {
+    this.gl = gl;
+    this.prog = this.link(VS, FS);
+    this.flat = this.link(VS, FS_FLAT);
+    for (const n of ['uXform', 'uTex', 'uMask', 'uMultiply', 'uScreen', 'uOpacity', 'uMaskMode'])
+      this.u[n] = gl.getUniformLocation(this.prog, n);
+    this.u.fXform = gl.getUniformLocation(this.flat, 'uXform');
+    this.u.fColor = gl.getUniformLocation(this.flat, 'uColor');
+
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
+    for (const img of images) {
+      const t = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this.textures.push(t);
+    }
+
+    model.meshes.forEach((mesh, i) => {
+      this.posBuf[i] = gl.createBuffer()!;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuf[i]);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.vertexCount * 8, gl.DYNAMIC_DRAW);
+      this.uvBuf[i] = gl.createBuffer()!;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.uvBuf[i]);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.uvs, gl.STATIC_DRAW);
+      this.idxBuf[i] = gl.createBuffer()!;
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf[i]);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
+      // 网格线：每个三角形三条边
+      const lines = new Uint16Array(mesh.indexCount * 2);
+      for (let t = 0; t < mesh.indexCount; t += 3) {
+        const a = mesh.indices[t], b = mesh.indices[t + 1], c = mesh.indices[t + 2];
+        lines.set([a, b, b, c, c, a], t * 2);
+      }
+      this.lineBuf[i] = gl.createBuffer()!;
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.lineBuf[i]);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, lines, gl.STATIC_DRAW);
+      this.lineCount[i] = lines.length;
+      // 遮罩列表相同的网格共用一张遮罩图
+      this.maskKey[i] = mesh.masks.length ? mesh.masks.slice().sort((p, q) => p - q).join(',') : '';
+    });
+    model.dirty.fill(1);
+  }
+
+  private link(vs: string, fs: string): WebGLProgram {
+    const gl = this.gl;
+    const compile = (type: number, src: string) => {
+      const s = gl.createShader(type)!;
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('Mimus2D 着色器: ' + gl.getShaderInfoLog(s));
+      return s;
+    };
+    const p = gl.createProgram()!;
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+    gl.bindAttribLocation(p, 0, 'aPos');
+    gl.bindAttribLocation(p, 1, 'aUV');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('Mimus2D 着色器: ' + gl.getProgramInfoLog(p));
+    return p;
+  }
+
+  private maskTarget(key: string, w: number, h: number): MaskTarget {
+    const gl = this.gl;
+    let t = this.maskTargets.get(key);
+    if (t && (t.w !== w || t.h !== h)) {
+      gl.deleteFramebuffer(t.fbo);
+      gl.deleteTexture(t.tex);
+      t = undefined;
+    }
+    if (!t) {
+      const tex = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const fbo = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.bindTexture(gl.TEXTURE_2D, null);   // 不能留在采样口上，否则画它的时候会形成读写回路
+      t = { fbo, tex, w, h };
+      this.maskTargets.set(key, t);
+    }
+    return t;
+  }
+
+  private bindMesh(i: number): void {
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuf[i]);
+    if (this.model.dirty[i]) {
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.model.positions(i));
+      this.model.dirty[i] = 0;
+    }
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.uvBuf[i]);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+  }
+
+  private drawMesh(i: number, opacity: number, maskMode: number): void {
+    const gl = this.gl;
+    const mesh = this.model.meshes[i];
+    this.bindMesh(i);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.textures[mesh.texture] ?? null);
+    gl.uniform4fv(this.u.uMultiply, mesh.multiply);
+    gl.uniform4fv(this.u.uScreen, mesh.screen);
+    gl.uniform1f(this.u.uOpacity, opacity);
+    gl.uniform1f(this.u.uMaskMode, maskMode);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf[i]);
+    gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
+    this.drawCalls++;
+  }
+
+  /** 把模型画到当前的默认帧缓冲。调用前请先 model.update()。 */
+  draw(opt: DrawOptions = {}): void {
+    const gl = this.gl;
+    const model = this.model;
+    const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+    const fit = Math.min(W / model.width, H / model.height) * (opt.scale ?? 1);
+    // 画布像素（y 向下）→ 裁剪空间（y 向上），模型居中
+    const sx = (2 * fit) / W, sy = (-2 * fit) / H;
+    const cx = model.width / 2 - (opt.offsetX ?? 0), cy = model.height / 2 - (opt.offsetY ?? 0);
+    const xform = [sx, sy, -cx * sx, -cy * sy];
+    const globalOpacity = opt.opacity ?? 1;
+    const order = model.renderOrder();
+    this.drawCalls = 0;
+
+    gl.useProgram(this.prog);
+    gl.enableVertexAttribArray(0);
+    gl.enableVertexAttribArray(1);
+    gl.uniform4fv(this.u.uXform, xform);
+    gl.uniform1i(this.u.uTex, 0);
+    gl.uniform1i(this.u.uMask, 1);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+
+    // 第一遍：每组不同的遮罩列表画一张遮罩图（只取 alpha）
+    // 先把遮罩采样口清空，避免“一边读一边写同一张图”
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    const used = new Set<string>();
+    for (let k = 0; k < order.length; k++) {
+      const i = order[k];
+      const key = this.maskKey[i];
+      if (!key || used.has(key) || model.opacity(i) <= 0) continue;
+      used.add(key);
+      const t = this.maskTarget(key, W, H);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+      gl.viewport(0, 0, W, H);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      for (const mi of model.meshes[i].masks) this.drawMesh(mi, model.opacity(mi) > 0 ? 1 : 0, 0);
+    }
+
+    // 第二遍：按顺序画到屏幕
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    for (let k = 0; k < order.length; k++) {
+      const i = order[k];
+      const o = model.opacity(i) * globalOpacity;
+      if (o <= 0) continue;
+      const mesh = model.meshes[i];
+      if (mesh.blend === BLEND_ADD) gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+      else if (mesh.blend === BLEND_MULTIPLY) gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      let maskMode = 0;
+      const key = this.maskKey[i];
+      if (key) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.maskTargets.get(key)!.tex);
+        maskMode = mesh.maskInverted ? 2 : 1;
+      }
+      this.drawMesh(i, o, maskMode);
+    }
+
+    if (opt.wireframe) {
+      gl.useProgram(this.flat);
+      gl.uniform4fv(this.u.fXform, xform);
+      gl.uniform4f(this.u.fColor, 0.0, 0.55, 0.5, 0.55);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      for (let k = 0; k < order.length; k++) {
+        const i = order[k];
+        if (model.opacity(i) <= 0) continue;
+        this.bindMesh(i);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.lineBuf[i]);
+        gl.drawElements(gl.LINES, this.lineCount[i], gl.UNSIGNED_SHORT, 0);
+      }
+    }
+  }
+
+  /** 释放所有显卡资源 */
+  dispose(): void {
+    const gl = this.gl;
+    [...this.posBuf, ...this.uvBuf, ...this.idxBuf, ...this.lineBuf].forEach((b) => gl.deleteBuffer(b));
+    this.textures.forEach((t) => gl.deleteTexture(t));
+    this.maskTargets.forEach((t) => { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); });
+    this.maskTargets.clear();
+    gl.deleteProgram(this.prog);
+    gl.deleteProgram(this.flat);
+  }
+}
