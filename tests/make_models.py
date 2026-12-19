@@ -96,6 +96,39 @@ def behave():
     }
 
 
+def extra():
+    """粘合和颜色的测试模型。"""
+    return {
+        "canvas": {"width": 100, "height": 100}, "textures": 1,
+        "params": [{"id": n, "min": lo, "max": hi, "default": d} for n, lo, hi, d in [
+            ("Rot", -90, 90, 0), ("Shift", 0, 1, 0), ("Tint", 0, 1, 0), ("Glow", 0, 1, 0), ("Other", 0, 1, 0)]],
+        "deformers": [{"id": "arm", "type": "pivot", "axes": [{"param": "Rot", "keys": [-90, 90]}],
+                       "keyforms": [{"origin": [10, 0], "angle": -90}, {"origin": [10, 0], "angle": 90}]}],
+        "meshes": [
+            # a 不动；b 挂在会转的轴心上。b 的 0 号顶点和 a 的 1 号顶点默认重合在 (10, 0)，
+            # b 的 1 号顶点默认在 a 的 2 号顶点右边 4 的位置
+            {"id": "a", "uvs": TRI_UV, "indices": TRI_IDX, "keyforms": [{"points": [0, 0, 10, 0, 0, 10]}]},
+            {"id": "b", "parent": "arm", "uvs": TRI_UV, "indices": TRI_IDX,
+             "keyforms": [{"points": [0, 0, -6, 10, 10, 10]}]},
+            {"id": "c", "uvs": TRI_UV, "indices": TRI_IDX,
+             "axes": [{"param": "Shift", "keys": [0, 1]}],
+             "keyforms": [{"points": [50, 50, 60, 50, 50, 60]}, {"points": [58, 50, 68, 50, 58, 60]}]},
+            {"id": "d", "uvs": TRI_UV, "indices": TRI_IDX, "keyforms": [{"points": [50, 50, 60, 50, 50, 60]}],
+             "multiply": [255, 204, 255, 255], "screen": [0, 0, 51, 0],
+             "colors": [{"axes": [{"param": "Tint", "keys": [0, 1]}],
+                         "keyforms": [{}, {"multiply": [51, 255, 255]}]},
+                        {"axes": [{"param": "Glow", "keys": [0, 1]}],
+                         "keyforms": [{}, {"screen": [0, 0, 127.5], "multiply": [255, 127.5, 255]}]}]},
+            {"id": "e", "uvs": TRI_UV, "indices": TRI_IDX, "keyforms": [{"points": [0, 0, 1, 0, 0, 1]}]},
+        ],
+        "glue": [
+            {"a": "a", "b": "b", "pairs": [[1, 0, 0.5], [2, 1, 0.25, 4, 0]]},
+            {"a": "c", "b": "d", "strength": 0.5, "pairs": [[0, 0, 0]]},     # c 动，d 迁就 c，力度一半
+            {"a": "d", "b": "a", "strength": 0, "pairs": [[1, 0]]},          # 力度 0：不起作用
+        ],
+    }
+
+
 def motion():
     """动作和表情的测试模型：只看参数值、组透明度。"""
     one = lambda p, v, **kw: {"param": p, "keys": [[0, v], [1, v]], **kw}
@@ -141,6 +174,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 2:
         with open(sys.argv[2], "w", encoding="utf-8") as f:
             json.dump(behave(), f, indent=1)
+    if len(sys.argv) > 4:
+        with open(sys.argv[4], "w", encoding="utf-8") as f:
+            json.dump(extra(), f, indent=1)
     if len(sys.argv) > 3:
         with open(sys.argv[3], "w", encoding="utf-8") as f:
             json.dump(motion(), f, indent=1)

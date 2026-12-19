@@ -36,6 +36,8 @@ for ver in ("v03", "v02"):
 labels = {
     "motion:nod": "点头", "motion:shake": "摇头", "motion:tilt": "歪头疑问", "motion:startle": "吓一跳",
     "motion:look_around": "左右张望",
+    "Flush": "皮肤泛红", "Pale": "皮肤发白", "Shade": "整体变暗",
+    "expr:shy": "害羞", "expr:angry": "生气",
     "expr:happy": "开心", "expr:surprised": "惊讶", "expr:sleepy": "犯困", "expr:serious": "认真",
     "BodyX": "移重心", "BodyZ": "身体倾斜", "Breath": "呼吸", "Phones": "耳机轻晃",
     "HeadX": "左右转脸", "HeadY": "抬头低头", "HeadZ": "歪头",

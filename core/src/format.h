@@ -91,6 +91,20 @@ enum : u32 { kExprAdd = 0, kExprMultiply = 1, kExprOverride = 2 };
 struct ExprRec { u32 name; float fade; u32 item_first, item_count; };
 struct ExprItemRec { u32 param, mode; float value; };
 
+// —— 粘合与颜色（1.4）——
+// 粘合：让两个网格里成对的顶点保持贴在一起（或保持固定的间距），用来消掉关节处的裂口。
+// 每一对：U16P 里两个顶点序号（a 的、b 的）；F32P 里三个数：w、间距x、间距y。
+//   “间距”是默认姿势下 b 的顶点相对 a 的顶点的位置（两点本来重合就是 0, 0）。
+//   两个顶点各自算完之后，把它们拉到满足这个间距的位置：w = 0 时 a 不动、b 迁就 a；w = 1 反过来；0.5 各让一半。
+//   strength 是整体的力度，0 = 不粘，1 = 完全粘住。
+struct GlueRec { u32 mesh_a, mesh_b, pair_first, pair_count, data_first; float strength; };
+constexpr u32 kGlueData = 3;
+// 颜色：网格的乘色、屏幕色随参数变化。每个关键形状 6 个数：乘色 r g b、屏幕色 r g b（0..1）。
+// 一个网格可以有多条（各自的轴）：乘色相乘，屏幕色按“滤色”叠加，再叠到网格固定的颜色上。
+// 记录按 mesh 从小到大排列。
+struct ColorRec { u32 mesh, binding, keyform_first, reserved; };
+constexpr u32 kColorStride = 6;
+
 struct MeshRec {
     u32 name; i32 parent; i32 group; u32 binding; u32 keyform_first; u32 vertex_count;
     u32 uv_first; u32 index_first; u32 index_count; u32 texture; u32 blend; u32 flags;
@@ -99,6 +113,8 @@ struct MeshRec {
 
 static_assert(sizeof(FileHeader) == 32, "FileHeader");
 static_assert(sizeof(MotionRec) == 36, "MotionRec");
+static_assert(sizeof(GlueRec) == 24, "GlueRec");
+static_assert(sizeof(ColorRec) == 16, "ColorRec");
 static_assert(sizeof(CurveRec) == 24, "CurveRec");
 static_assert(sizeof(EventRec) == 8, "EventRec");
 static_assert(sizeof(ExprRec) == 16, "ExprRec");

@@ -34,6 +34,7 @@ int main(int argc, char** argv) {
             std::printf("%u %.4f", mimus_render_order(m)[i], mimus_mesh_opacity(m, i));
             const float* p = mimus_mesh_positions(m, i);
             for (uint32_t v = 0; v < mimus_mesh_vertex_count(m, i) * 2; v++) std::printf(" %.3f", p[v]);
+            for (int j = 0; j < 6; j++) std::printf(" %.4f", mimus_mesh_color(m, i)[j]);
             std::printf("\n");
         }
     }

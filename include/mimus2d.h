@@ -180,6 +180,9 @@ MIMUS_API uint32_t        mimus_mesh_screen_color(const mimus_model* m, uint32_t
 /* 网格（mimus_update 之后的结果） */
 MIMUS_API const float*    mimus_mesh_positions(const mimus_model* m, uint32_t i); /* x,y 交替，画布像素 */
 MIMUS_API float           mimus_mesh_opacity(const mimus_model* m, uint32_t i);
+/* 这一帧的颜色，6 个数（0..1）：乘色 r g b、屏幕色 r g b。已经包含上面两个固定的颜色，
+ * 模型里给了“颜色随参数变化”的数据时会跟着变。画的时候：结果 = 贴图 × 乘色，再和屏幕色做滤色。 */
+MIMUS_API const float*    mimus_mesh_color(const mimus_model* m, uint32_t i);
 MIMUS_API uint32_t        mimus_mesh_changed(const mimus_model* m, uint32_t i);   /* 本帧顶点是否变过 */
 /* 长度 = 网格个数；从后往前画的顺序 */
 MIMUS_API const uint32_t* mimus_render_order(const mimus_model* m);

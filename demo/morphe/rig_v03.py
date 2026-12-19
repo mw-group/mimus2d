@@ -23,7 +23,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tools"))
-from mimusrig import (Head, flat, joint_blend_add, make_mesh, offset_add, pack_atlas,  # noqa: E402
+from mimusrig import (Head, flat, glue_pairs, joint_blend_add, make_mesh, offset_add, pack_atlas,  # noqa: E402
                       squash_y, swing_add, swing_delta)
 
 kind, src = sys.argv[1], pathlib.Path(sys.argv[2])
@@ -33,6 +33,7 @@ BY_ID = {l["id"]: l for l in LAYERS}
 import os
 SIDE_DEPTH = float(os.environ.get("MORPHE_SIDE_DEPTH", "0.06"))   # 测试用：可以临时换别的深度对比
 EAR_DEPTH = float(os.environ.get("MORPHE_EAR_DEPTH", "-0.08"))
+GLUE_ON = os.environ.get("MORPHE_GLUE", "1") != "0"                # 测试用：关掉粘合对比
 ATLAS_SIZE = 4096 if kind == "bust" else 2048
 atlas_img, ATLAS = pack_atlas(LAYERS, src, ATLAS_SIZE)
 
@@ -191,6 +192,7 @@ for s in STRANDS.values():
 params += [P("Curl", -1, 1), P("Phones", -1, 1)]
 
 deformers, meshes = [], []
+glue = []          # 粘合：关节两侧的网格在接缝处缝在一起
 
 if kind == "bust":
     # —— 半身的身体：Body（重心、倾斜）→ Upper（随呼吸起伏）→ Head（歪头）——
@@ -278,6 +280,7 @@ else:
     # 袖口那一团也要处理：它挂在手肘上，上沿却应该留在上臂里，否则弯手肘时内侧会裂开一个口子
     BLEND = {"shin": ("Knee", 0.2 * W), "forearm": ("Elbow", 0.12 * W), "sleeve": ("Elbow", 0.3 * W)}
     HEAD_ORIGIN = origin_of("Head")
+    PTS = {}       # 每个身体图层的顶点（画布坐标），配粘合的顶点对用
     for L in LAYERS:
         lid, order = L["id"], L["order"]
         if role(lid):
@@ -286,6 +289,7 @@ else:
         parent = PARENT[lid]
         o = origin_of(parent)
         pts, m = plain_mesh(lid, parent, o, order, cells=12 if lid in ("body", "hips") else 9)
+        PTS[lid] = pts
         stem, side = (lid[:-2], lid[-1]) if lid[-2:] in ("_L", "_R") else (lid, "")
         if stem in BLEND:
             pname, band = BLEND[stem]
@@ -302,7 +306,26 @@ else:
             m["adds"].append({"axes": [{"param": "Breath", "keys": [0, 1]}],
                               "keyforms": [{"points": [0.0] * len(puff)}, {"points": puff}]})
         meshes.append(m)
+    # 关节两侧的图层在接缝处缝在一起：(不动的一侧, 跟着转的一侧, 关节, 影响半径)
+    # 关节过渡（BLEND）让靠近关节的一段少转一些，粘合再把两边的轮廓对齐，弯到头时接缝处不出台阶
+    if GLUE_ON:
+        for a, b, joint, radius in (("upper_arm", "sleeve", "Elbow", 0.5 * W),):   # 膝盖试过，接缝本来就好，粘了反而在褶子上多一道折痕
+            for side in ("L", "R"):
+                for strength, pairs in glue_pairs(PTS[f"{a}_{side}"], PTS[f"{b}_{side}"], origin_of(joint + side), radius, w=0.4, max_dist=0.16 * W):
+                    glue.append({"a": f"{a}_{side}", "b": f"{b}_{side}", "strength": strength, "pairs": pairs})
     extra_auto = []
+
+# —— 颜色随参数变化 ——
+# Flush：皮肤泛红（害羞、生气）；Pale：皮肤发白发青（惊吓）；Shade：整个人变暗偏冷（走进阴影）
+# 嘴和眼皮的图层里带着一圈肤色，要跟着脸一起变，否则会在脸上留下一块没变色的补丁
+SKIN = ("face", "ear_", "neck", "nose", "hand_", "mouth_", "eyelid_", "eye_closed_")
+params += [P("Flush", 0, 1), P("Pale", 0, 1), P("Shade", 0, 1)]
+tint = lambda param, **end: {"axes": [{"param": param, "keys": [0, 1]}], "keyforms": [{}, end]}
+for m in meshes:
+    m.setdefault("colors", [])
+    if m["id"].startswith(SKIN):
+        m["colors"] += [tint("Flush", multiply=[255, 214, 214]), tint("Pale", multiply=[226, 236, 250], screen=[10, 14, 24])]
+    m["colors"].append(tint("Shade", multiply=[132, 144, 186]))
 
 # —— 物理：每束头发一条摆锤链 ——
 DRIVE = [{"param": "HeadX", "weight": 30}, {"param": "HeadZ", "weight": 20},
@@ -366,12 +389,14 @@ motions = [
                 {"param": "HeadY", "keys": [[0, 0, S], [0.9, -0.15, S], [2.7, 0.1, S], [4.0, 0]]}]},
 ]
 expressions = [
-    {"id": "happy", "fade": 0.3, "items": [{"param": "EyeOpenL", "mode": "multiply", "value": 0.7},
+    {"id": "happy", "fade": 0.3, "items": [{"param": "Flush", "mode": "add", "value": 0.35},
+                                            {"param": "EyeOpenL", "mode": "multiply", "value": 0.7},
                                             {"param": "EyeOpenR", "mode": "multiply", "value": 0.7},
                                             {"param": "BrowL", "mode": "add", "value": -0.3},
                                             {"param": "BrowR", "mode": "add", "value": -0.3},
                                             {"param": "EyeBallY", "mode": "add", "value": 0.12}]},
-    {"id": "surprised", "fade": 0.15, "items": [{"param": "BrowL", "mode": "add", "value": -0.85},
+    {"id": "surprised", "fade": 0.15, "items": [{"param": "Pale", "mode": "add", "value": 0.7},
+                                                 {"param": "BrowL", "mode": "add", "value": -0.85},
                                                  {"param": "BrowR", "mode": "add", "value": -0.85},
                                                  {"param": "MouthOpen", "mode": "add", "value": 0.32}]},
     {"id": "sleepy", "fade": 0.6, "items": [{"param": "EyeOpenL", "mode": "multiply", "value": 0.42},
@@ -380,6 +405,19 @@ expressions = [
                                              {"param": "BrowR", "mode": "add", "value": 0.4},
                                              {"param": "HeadY", "mode": "add", "value": 0.3},
                                              {"param": "EyeBallY", "mode": "add", "value": 0.3}]},
+    {"id": "shy", "fade": 0.5, "items": [{"param": "Flush", "mode": "add", "value": 1.0},
+                                          {"param": "EyeBallY", "mode": "add", "value": 0.35},
+                                          {"param": "EyeBallX", "mode": "add", "value": -0.3},
+                                          {"param": "HeadY", "mode": "add", "value": 0.2},
+                                          {"param": "EyeOpenL", "mode": "multiply", "value": 0.8},
+                                          {"param": "EyeOpenR", "mode": "multiply", "value": 0.8},
+                                          {"param": "BrowL", "mode": "add", "value": -0.15},
+                                          {"param": "BrowR", "mode": "add", "value": -0.15}]},
+    {"id": "angry", "fade": 0.3, "items": [{"param": "Flush", "mode": "add", "value": 0.6},
+                                            {"param": "BrowL", "mode": "add", "value": 0.8},
+                                            {"param": "BrowR", "mode": "add", "value": 0.8},
+                                            {"param": "EyeOpenL", "mode": "multiply", "value": 0.82},
+                                            {"param": "EyeOpenR", "mode": "multiply", "value": 0.82}]},
     {"id": "serious", "fade": 0.3, "items": [{"param": "BrowL", "mode": "add", "value": 0.65},
                                               {"param": "BrowR", "mode": "add", "value": 0.65},
                                               {"param": "EyeOpenL", "mode": "multiply", "value": 0.86},
@@ -388,10 +426,10 @@ expressions = [
 
 model = {"canvas": {"width": meta["canvas"]["width"], "height": meta["canvas"]["height"]}, "textures": 1,
          "params": params, "deformers": deformers, "meshes": meshes, "physics": physics, "auto": auto,
-         "motions": motions, "expressions": expressions}
+         "motions": motions, "expressions": expressions, "glue": glue}
 pathlib.Path(sys.argv[3]).write_text(json.dumps(model), encoding="utf-8")
 atlas_img.save(sys.argv[4])
 info = {"kind": kind, "faceWidth": W, "head": [head.cx, head.cy], "layers": {l["id"]: l.get("name", "") for l in LAYERS}}
 pathlib.Path(sys.argv[3]).with_suffix(".info.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
 print(f"{kind}: 图层 {len(LAYERS)}，网格 {len(meshes)}，顶点 {sum(len(m['uvs']) // 2 for m in meshes)}，"
-      f"参数 {len(params)}，变形器 {len(deformers)}，物理链 {len(physics)}；脸宽 {W:.0f}，图集 {ATLAS_SIZE}")
+      f"参数 {len(params)}，变形器 {len(deformers)}，物理链 {len(physics)}，粘合 {sum(len(g['pairs']) for g in glue)} 对；脸宽 {W:.0f}，图集 {ATLAS_SIZE}")

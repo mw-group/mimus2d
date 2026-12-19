@@ -82,6 +82,8 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
         !get_chunk(data, h, fourcc('M', 'E', 'V', 'T'), &m->events) ||
         !get_chunk(data, h, fourcc('E', 'X', 'P', 'R'), &m->exprs) ||
         !get_chunk(data, h, fourcc('E', 'X', 'P', 'I'), &m->expr_items) ||
+        !get_chunk(data, h, fourcc('G', 'L', 'U', 'E'), &m->glues) ||
+        !get_chunk(data, h, fourcc('C', 'O', 'L', 'R'), &m->colors) ||
         !get_chunk(data, h, fourcc('F', '3', '2', 'P'), &m->f32) ||
         !get_chunk(data, h, fourcc('U', '1', '6', 'P'), &m->u16s) ||
         !get_chunk(data, h, fourcc('U', '3', '2', 'P'), &m->u32s))
@@ -192,6 +194,26 @@ int32_t parse(const void* vdata, u32 size, mimus_model* m) {
         const AutoRec& a = m->autos[i];
         if (a.type < kAutoBlink || a.type > kAutoLip || a.param >= m->params.count) return MIMUS_ERR_PARAM;
     }
+    for (u32 i = 0; i < m->glues.count; i++) {
+        const GlueRec& g = m->glues[i];
+        if (g.mesh_a >= m->meshes.count || g.mesh_b >= m->meshes.count || g.mesh_a == g.mesh_b) return MIMUS_ERR_MESH;
+        if (!(g.strength >= 0 && g.strength <= 1)) return MIMUS_ERR_MESH;
+        if (!range_ok(g.pair_first, (u64)g.pair_count * 2, m->u16s.count) ||
+            !range_ok(g.data_first, (u64)g.pair_count * kGlueData, m->f32.count)) return MIMUS_ERR_MESH;
+        u32 va = m->meshes[g.mesh_a].vertex_count, vb = m->meshes[g.mesh_b].vertex_count;
+        for (u32 k = 0; k < g.pair_count; k++) {
+            if (m->u16s[g.pair_first + k * 2] >= va || m->u16s[g.pair_first + k * 2 + 1] >= vb) return MIMUS_ERR_MESH;
+            const float* d = m->f32.ptr + g.data_first + k * kGlueData;
+            if (!(d[0] >= 0 && d[0] <= 1)) return MIMUS_ERR_MESH;
+            if (!(d[1] > -1e7f && d[1] < 1e7f) || !(d[2] > -1e7f && d[2] < 1e7f)) return MIMUS_ERR_MESH;
+        }
+    }
+    for (u32 i = 0; i < m->colors.count; i++) {
+        const ColorRec& c = m->colors[i];
+        if (c.mesh >= m->meshes.count || c.binding >= m->binds.count) return MIMUS_ERR_MESH;
+        if (!range_ok(c.keyform_first, keyform_count(*m, c.binding) * kColorStride, m->f32.count)) return MIMUS_ERR_MESH;
+        if (i > 0 && m->colors[i - 1].mesh > c.mesh) return MIMUS_ERR_MESH;   // 必须按网格排好序
+    }
     // 动作：所有时间、数值都必须是有限的数，范围写成“落在区间内”来同时挡住 NaN
     for (u32 i = 0; i < m->curves.count; i++)
         if (!curve_ok(*m, m->curves[i])) return MIMUS_ERR_MOTION;
@@ -283,6 +305,18 @@ u64 layout(mimus_model* m, void* memory) {
     m->mesh_order = ar.take<float>(m->meshes.count);
     m->mesh_dirty = ar.take<u8>(m->meshes.count);
     m->render_order = ar.take<u32>(m->meshes.count);
+    m->mesh_glued = ar.take<u8>(m->meshes.count);
+    m->mesh_color = ar.take<float>((u64)m->meshes.count * kColorStride);
+    m->mesh_color_first = ar.take<u32>((u64)m->meshes.count + 1);
+    if (memory) {
+        for (u32 i = 0; i < m->glues.count; i++) m->mesh_glued[m->glues[i].mesh_a] = m->mesh_glued[m->glues[i].mesh_b] = 1;
+        u32 k = 0;
+        for (u32 i = 0; i < m->meshes.count; i++) {
+            m->mesh_color_first[i] = k;
+            while (k < m->colors.count && m->colors[k].mesh == i) k++;
+        }
+        m->mesh_color_first[m->meshes.count] = k;
+    }
     m->mesh_add_first = ar.take<u32>((u64)m->meshes.count + 1);
     m->def_add_first = ar.take<u32>((u64)m->deformers.count + 1);
     if (memory) {
@@ -428,6 +462,7 @@ uint32_t mimus_mesh_multiply_color(const mimus_model* m, uint32_t i) { MESH_GET(
 uint32_t mimus_mesh_screen_color(const mimus_model* m, uint32_t i) { MESH_GET(m->meshes[i].screen, 0); }
 const float* mimus_mesh_positions(const mimus_model* m, uint32_t i) { MESH_GET(m->positions + m->mesh_pos_first[i], nullptr); }
 float mimus_mesh_opacity(const mimus_model* m, uint32_t i) { MESH_GET(m->mesh_opacity[i], 0); }
+const float* mimus_mesh_color(const mimus_model* m, uint32_t i) { MESH_GET(m->mesh_color + (u64)i * kColorStride, nullptr); }
 uint32_t mimus_mesh_changed(const mimus_model* m, uint32_t i) { MESH_GET(m->mesh_dirty[i], 0); }
 #undef MESH_GET
 

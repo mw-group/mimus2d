@@ -52,6 +52,8 @@ struct mimus_model {
     mimus_view<mimus::EventRec> events;
     mimus_view<mimus::ExprRec> exprs;
     mimus_view<mimus::ExprItemRec> expr_items;
+    mimus_view<mimus::GlueRec> glues;
+    mimus_view<mimus::ColorRec> colors;
     mimus_view<float> f32;
     mimus_view<mimus::u16> u16s;
     mimus_view<mimus::u32> u32s;
@@ -82,6 +84,9 @@ struct mimus_model {
     float* mesh_order;
     mimus::u8* mesh_dirty;
     mimus::u32* render_order;
+    mimus::u8* mesh_glued;          // 这个网格有没有参与粘合
+    float* mesh_color;              // 每个网格 6 个数：乘色 rgb、屏幕色 rgb
+    mimus::u32* mesh_color_first;   // 每个网格的颜色记录在 colors 里的范围，长度 = 网格数 + 1
 
     // 每个对象的叠加记录在 adds 里的范围：[first[i], first[i+1])
     mimus::u32* mesh_add_first;     // 长度 = 网格数 + 1

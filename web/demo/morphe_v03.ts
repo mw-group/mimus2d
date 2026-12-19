@@ -18,6 +18,7 @@ declare const MORPHE_LABELS: Record<string, string>;
 
 const GROUPS: [string, (n: string) => boolean][] = [
   ['身体', (n) => ['BodyX', 'BodyZ', 'Breath', 'Phones'].includes(n)],
+  ['颜色（随参数变化）', (n) => ['Flush', 'Pale', 'Shade'].includes(n)],
   ['头', (n) => n.startsWith('Head')],
   ['眼睛、眉毛、嘴', (n) => /^(Eye|Brow|Mouth)/.test(n)],
   ['刘海、鬓发、呆毛（会叠加物理）', (n) => /^(Fringe|HairSide|Curl)/.test(n)],
@@ -86,7 +87,7 @@ async function main(): Promise<void> {
     GROUPS.forEach(([title, test], gi) => {
       if (!model.params.some((p) => test(p.name))) return;
       const box = document.createElement('details');
-      box.open = gi === 1 || gi === 2;
+      box.open = gi === 2 || gi === 3;
       const sum = document.createElement('summary');
       sum.textContent = title;
       box.append(sum);
@@ -135,6 +136,7 @@ async function main(): Promise<void> {
   const motionBox = $('motionbox'), motionBtns = $('motions'), exprSel = $<HTMLSelectElement>('expr'), force = $<HTMLInputElement>('force');
   const GESTURE_LAYER = 1;      // 小动作放在第 1 层，第 0 层留给以后的待机动作
   let eventNote = '', eventUntil = 0, clock = 0;
+  let testView: View | null = null;      // 自动检查时用来对准某一处放大
 
   function selectModel(): void {
     const prev = cur;
@@ -317,6 +319,7 @@ async function main(): Promise<void> {
     } else {
       view = cur.views[Number(viewSel.value)] ?? cur.views[0];
     }
+    if (testView) view = testView;
     // 只画模型画布以内：v03 半身的后发和长发发梢画到了画布以下，正式取景仍是原来的 2048×2048
     if (!view.beyond) {
       const fit = Math.min(canvas.width / model.width, canvas.height / model.height) * view.scale;
@@ -351,6 +354,7 @@ async function main(): Promise<void> {
       play: (name: string, forced = false) => cur.model.playMotion(name, GESTURE_LAYER, forced ? PRIORITY_FORCE : PRIORITY_NORMAL),
       expression: (name: string | null) => cur.model.setExpression(name),
       note: () => note.textContent,
+      zoom: (x: number, y: number, scale: number) => { testView = scale > 0 ? { name: '', scale, x, y, beyond: true } : null; },
     };
     frame(1 / 60);
     return;

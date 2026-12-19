@@ -15,7 +15,8 @@ python3 tools/gen_key_inc.py "$KEY" build/mimus_key.inc
 KEYED="-DMIMUS_HAVE_KEY -Ibuild"
 
 echo "== 编译测试模型"
-python3 tests/make_models.py build/basic.json build/behave.json build/motion.json
+python3 tests/make_models.py build/basic.json build/behave.json build/motion.json build/extra.json
+python3 tools/mimusc.py build/extra.json build/extra.mimus
 python3 tools/mimusc.py build/motion.json build/motion.mimus
 python3 tools/mimusc.py build/basic.json build/basic.mimus
 python3 tools/mimusc.py build/behave.json build/behave.mimus
@@ -32,6 +33,8 @@ ${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_behave.cpp -o build/test_be
 ./build/test_behave build/behave.mimus
 ${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_motion.cpp -o build/test_motion
 ./build/test_motion build/motion.mimus
+${SAN_CXX:-g++} $STRICT $SAN $KEYED $CORE tests/test_extra.cpp -o build/test_extra
+./build/test_extra build/extra.mimus
 ${SAN_CXX:-g++} $STRICT $SAN $KEYED -DMIMUS_SEALED_ONLY $CORE tests/test_core.cpp -o build/test_core_sealed
 ./build/test_core_sealed build/basic.mimus build/basic.sealed build/placeholder.png build/placeholder.png.sealed
 
@@ -52,6 +55,9 @@ python3 tests/compare.py build/dump_native.txt build/dump_wasm.txt
 ./build/dump build/motion.mimus > build/dump_native_motion.txt
 node tests/wasm_dump.mjs build/mimus2d_core.wasm build/motion.mimus > build/dump_wasm_motion.txt
 python3 tests/compare.py build/dump_native_motion.txt build/dump_wasm_motion.txt
+./build/dump build/extra.mimus > build/dump_native_extra.txt
+node tests/wasm_dump.mjs build/mimus2d_core.wasm build/extra.mimus > build/dump_wasm_extra.txt
+python3 tests/compare.py build/dump_native_extra.txt build/dump_wasm_extra.txt
 
 
 

@@ -35,6 +35,8 @@ for (let step = 0; step < 8; step++) {
     const p = x.mimus_mesh_positions(m, i) >> 2;
     const n = x.mimus_mesh_vertex_count(m, i) * 2;
     for (let v = 0; v < n; v++) line += ' ' + f32()[p + v].toFixed(3);
+    const c = x.mimus_mesh_color(m, i) >> 2;
+    for (let j = 0; j < 6; j++) line += ' ' + f32()[c + j].toFixed(4);
     out += line + '\n';
   }
 }

@@ -49,6 +49,7 @@ interface CoreExports {
   mimus_mesh_masks(m: Ptr, i: number): Ptr;
   mimus_mesh_multiply_color(m: Ptr, i: number): number;
   mimus_mesh_screen_color(m: Ptr, i: number): number;
+  mimus_mesh_color(m: Ptr, i: number): Ptr;
   mimus_mesh_positions(m: Ptr, i: number): Ptr;
   mimus_mesh_opacity(m: Ptr, i: number): number;
   mimus_mesh_changed(m: Ptr, i: number): number;
@@ -363,6 +364,10 @@ export class MimusModel {
     return new Float32Array(this.x.memory.buffer, this.posPtr[i], this.meshes[i].vertexCount * 2);
   }
   opacity(i: number): number { return this.x.mimus_mesh_opacity(this.m, i); }
+  /** 这一帧的颜色，6 个数：乘色 r g b、屏幕色 r g b（会随参数变化）。视图用完即弃。 */
+  color(i: number): Float32Array {
+    return new Float32Array(this.x.memory.buffer, this.x.mimus_mesh_color(this.m, i), 6);
+  }
   renderOrder(): Uint32Array {
     return new Uint32Array(this.x.memory.buffer, this.orderPtr, this.meshes.length);
   }
@@ -554,8 +559,9 @@ export class MimusRenderer {
     this.bindMesh(i);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.textures[mesh.texture] ?? null);
-    gl.uniform4fv(this.u.uMultiply, mesh.multiply);
-    gl.uniform4fv(this.u.uScreen, mesh.screen);
+    const col = this.model.color(i);
+    gl.uniform4f(this.u.uMultiply, col[0], col[1], col[2], 1);
+    gl.uniform4f(this.u.uScreen, col[3], col[4], col[5], 0);
     gl.uniform1f(this.u.uOpacity, opacity);
     gl.uniform1f(this.u.uMaskMode, maskMode);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf[i]);

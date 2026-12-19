@@ -213,3 +213,38 @@ def flat(pts, origin=(0.0, 0.0)):
 def squash_y(pts, line_y, factor, dy=0.0):
     """把点在竖直方向上向 line_y 压扁，再整体下移 dy。闭眼、嘴的开合用。"""
     return [(x, line_y + (y - line_y) * factor + dy) for (x, y) in pts]
+
+
+# —— 粘合：两个网格在关节附近成对的顶点 ——
+
+def glue_pairs(pts_a, pts_b, center, radius, w=0.5, max_dist=None, bands=((0.5, 1.0), (0.8, 0.6), (1.0, 0.25))):
+    """在关节 center 周围 radius 以内，给 a 的每个顶点找 b 里最近的一个顶点配成一对（一个顶点只配一次）。
+
+    返回 [(力度, [[a 的顶点, b 的顶点, w, 间距x, 间距y], ...]), ...]：离关节越远的一圈力度越小，
+    这样粘住的部分和没粘的部分之间是渐变的，不会在边界上折一下。
+    间距 = 默认姿势下两个顶点的相对位置，核心会一直保持它，所以两个网格的顶点不需要事先对齐。
+    """
+    import math
+    max_dist = max_dist if max_dist is not None else radius * 0.3
+    near = lambda p: math.hypot(p[0] - center[0], p[1] - center[1])
+    cand = []
+    for i, pa in enumerate(pts_a):
+        da = near(pa)
+        if da > radius:
+            continue
+        for j, pb in enumerate(pts_b):
+            d = math.hypot(pb[0] - pa[0], pb[1] - pa[1])
+            if d <= max_dist:
+                cand.append((d, i, j, da))
+    cand.sort()
+    used_a, used_b, out = set(), set(), [[] for _ in bands]
+    for d, i, j, da in cand:
+        if i in used_a or j in used_b:
+            continue
+        used_a.add(i)
+        used_b.add(j)
+        for k, (limit, _) in enumerate(bands):
+            if da <= radius * limit:
+                out[k].append([i, j, w, pts_b[j][0] - pts_a[i][0], pts_b[j][1] - pts_a[i][1]])
+                break
+    return [(strength, pairs) for (limit, strength), pairs in zip(bands, out) if pairs]

@@ -59,6 +59,15 @@ JSON 字段：
                              {"param": "EyeOpenL", "mode": "multiply", "value": 0.7},
                              {"param": "Blush", "mode": "override", "value": 1}]}]
 
+粘合（顶层字段）和颜色随参数变化（写在网格上）：
+  "glue": [{"a": "upper_arm_L", "b": "sleeve_L", "strength": 1,
+            "pairs": [[a 的顶点序号, b 的顶点序号, w, 间距x, 间距y], ...]}]
+    让两个网格里成对的顶点保持贴在一起。间距 = 默认姿势下 b 的顶点相对 a 的顶点的位置（重合就是 0, 0，可以不写）。
+    w：0 = a 不动、b 迁就 a；1 反过来；0.5 各让一半（默认）。
+  网格上： "colors": [{"axes": [{"param": "Blush", "keys": [0, 1]}],
+                       "keyforms": [{"multiply": [255, 255, 255]}, {"multiply": [255, 205, 205], "screen": [40, 0, 0]}]}]
+    乘色让图变暗或偏色（白 = 不变），屏幕色让图变亮（黑 = 不变）。一个网格可以写多组，效果叠加。
+
 叠加式关键形状（网格和变形器都可以有）：
   "adds": [{"axes": [{"param": "HeadX", "keys": [-1, 0, 1]}],
             "keyforms": [{"points": [每个顶点的偏移 dx, dy, ...]}, ...]}]
@@ -201,6 +210,7 @@ def compile_model(src):
         return group_index[g]
 
     adds = []   # (kind, target, binding, keyform_first)
+    colors = []  # (mesh, binding, keyform_first, 0)
 
     def add_layers(o, kind, target, stride, pack):
         """对象上的 "adds"：每一项有自己的轴和一组偏移量关键形状。"""
@@ -279,6 +289,18 @@ def compile_model(src):
             data.extend([kf.get("opacity", 1), kf.get("order", 0)])
             data.extend(kf["points"])
         add_layers(m, 0, mesh_index[mid], vc * 2, lambda kf: kf["points"])
+        for n, extra in enumerate(m.get("colors", [])):
+            owner = f"网格 {mid} 的第 {n + 1} 组颜色"
+            cbind, ccount = b.binding(extra.get("axes"), param_index, owner)
+            if len(extra["keyforms"]) != ccount:
+                raise CompileError(f"{owner}: 需要 {ccount} 个关键形状，实际 {len(extra['keyforms'])}")
+            cdata = []
+            for kf in extra["keyforms"]:
+                mul, scr = kf.get("multiply", [255, 255, 255]), kf.get("screen", [0, 0, 0])
+                if len(mul) < 3 or len(scr) < 3 or any(not 0 <= float(v) <= 255 for v in list(mul[:3]) + list(scr[:3])):
+                    raise CompileError(f"{owner}: 颜色要写成 3 个 0..255 的数")
+                cdata += [float(v) / 255 for v in list(mul[:3]) + list(scr[:3])]
+            colors.append((mesh_index[mid], cbind, b.floats(cdata), 0))
         indices = [int(i) for i in m["indices"]]
         if len(indices) % 3 or any(i < 0 or i >= vc for i in indices):
             raise CompileError(f"网格 {mid}: 索引不合法")
@@ -307,6 +329,32 @@ def compile_model(src):
                             mask_first, len(masks),
                             rgba(m.get("multiply"), [255, 255, 255, 255]),
                             rgba(m.get("screen"), [0, 0, 0, 0]), 0)
+
+    # 粘合
+    glue = []
+    vcount = {m["id"]: len(m["uvs"]) // 2 for m in meshes}
+    for n, g in enumerate(src.get("glue", [])):
+        owner = f"第 {n + 1} 组粘合"
+        for side in ("a", "b"):
+            if g.get(side) not in mesh_index:
+                raise CompileError(f"{owner}: 没有网格 {g.get(side)}")
+        if g["a"] == g["b"]:
+            raise CompileError(f"{owner}: 两边不能是同一个网格")
+        strength = float(g.get("strength", 1))
+        if not 0 <= strength <= 1:
+            raise CompileError(f"{owner}: strength 必须在 0..1")
+        pair_first, data = len(b.u16), []
+        for p in g.get("pairs", []):
+            ia, ib = int(p[0]), int(p[1])
+            w = float(p[2]) if len(p) > 2 else 0.5
+            off = [float(p[3]), float(p[4])] if len(p) > 4 else [0.0, 0.0]
+            if not (0 <= ia < vcount[g["a"]] and 0 <= ib < vcount[g["b"]]):
+                raise CompileError(f"{owner}: 顶点序号越界（{ia}, {ib}）")
+            if not 0 <= w <= 1 or not all(abs(v) < 1e7 for v in off):
+                raise CompileError(f"{owner}: 每一对写成 [a 的顶点, b 的顶点, w(0..1), 间距x, 间距y]")
+            b.u16.extend([ia, ib])
+            data += [w] + off
+        glue.append((mesh_index[g["a"]], mesh_index[g["b"]], pair_first, len(g.get("pairs", [])), b.floats(data), strength))
 
     def param_of(name, owner):
         if name not in param_index:
@@ -464,6 +512,8 @@ def compile_model(src):
         ("MEVT", b"".join(struct.pack("<fI", *x) for x in events)),
         ("EXPR", bytes(expr)),
         ("EXPI", b"".join(struct.pack("<IIf", *x) for x in expr_items)),
+        ("GLUE", b"".join(struct.pack("<IIIIIf", *x) for x in glue)),
+        ("COLR", b"".join(struct.pack("<IIII", *x) for x in sorted(colors, key=lambda x: x[0]))),
         ("F32P", struct.pack(f"<{len(b.f32)}f", *b.f32)),
         ("U16P", struct.pack(f"<{len(b.u16)}H", *b.u16)),
         ("U32P", struct.pack(f"<{len(b.u32)}I", *b.u32)),
@@ -479,7 +529,7 @@ def compile_model(src):
     while (header_size + len(body)) % 4:
         body += b"\0"
     total = header_size + len(body)
-    header = b"MIM2" + struct.pack("<HHIII", 1, 3, total, len(chunks), 0) + b"\0" * 12
+    header = b"MIM2" + struct.pack("<HHIII", 1, 4, total, len(chunks), 0) + b"\0" * 12
     return header + bytes(directory) + bytes(body)
 
 

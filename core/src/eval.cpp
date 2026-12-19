@@ -257,6 +257,20 @@ void update(mimus_model* m) {
         for (u32 k = m->mesh_add_first[i]; k < m->mesh_add_first[i + 1] && !dirty; k++)
             dirty = m->bind_dirty[m->adds[k].binding];
         m->mesh_dirty[i] = dirty;
+    }
+    // 粘合会改动两边的顶点，所以只要一边要重算，另一边也得从头重算（否则会在已经粘过的结果上再粘一次）。
+    // 粘合可以连成串（A 粘 B、B 粘 C），所以反复传到不再变化为止。
+    for (bool again = m->glues.count != 0; again;) {
+        again = false;
+        for (u32 g = 0; g < m->glues.count; g++) {
+            u8& a = m->mesh_dirty[m->glues[g].mesh_a];
+            u8& b = m->mesh_dirty[m->glues[g].mesh_b];
+            if (a != b) { a = b = 1; again = true; }
+        }
+    }
+    for (u32 i = 0; i < m->meshes.count; i++) {
+        const MeshRec& s = m->meshes[i];
+        bool dirty = m->mesh_dirty[i] != 0;
         if (dirty) {
             float before = m->mesh_order[i];
             eval_mesh(m, i);
@@ -273,6 +287,50 @@ void update(mimus_model* m) {
         if (!(o >= 0)) o = 0;
         if (o > 1) o = 1;
         m->mesh_opacity[i] = o;
+    }
+
+    // 4b. 粘合：成对的顶点拉到一起
+    for (u32 g = 0; g < m->glues.count; g++) {
+        const GlueRec& r = m->glues[g];
+        if (!m->mesh_dirty[r.mesh_a] || !(r.strength > 0)) continue;
+        float* pa = m->positions + m->mesh_pos_first[r.mesh_a];
+        float* pb = m->positions + m->mesh_pos_first[r.mesh_b];
+        const u16* pair = m->u16s.ptr + r.pair_first;
+        const float* d = m->f32.ptr + r.data_first;
+        for (u32 k = 0; k < r.pair_count; k++, pair += 2, d += kGlueData) {
+            float* a = pa + pair[0] * 2;
+            float* b = pb + pair[1] * 2;
+            // b 减去间距之后应该和 a 落在同一点；两边各往这个共同点走
+            float mx = a[0] + (b[0] - d[1] - a[0]) * d[0];
+            float my = a[1] + (b[1] - d[2] - a[1]) * d[0];
+            a[0] += (mx - a[0]) * r.strength;
+            a[1] += (my - a[1]) * r.strength;
+            b[0] += (mx + d[1] - b[0]) * r.strength;
+            b[1] += (my + d[2] - b[1]) * r.strength;
+        }
+    }
+
+    // 4c. 颜色
+    for (u32 i = 0; i < m->meshes.count; i++) {
+        u32 c0 = m->mesh_color_first[i], c1 = m->mesh_color_first[i + 1];
+        bool dirty = all;
+        for (u32 k = c0; k < c1 && !dirty; k++) dirty = m->bind_dirty[m->colors[k].binding];
+        if (!dirty) continue;
+        const MeshRec& s = m->meshes[i];
+        float* col = m->mesh_color + (u64)i * kColorStride;
+        for (u32 j = 0; j < 3; j++) {
+            col[j] = (float)((s.multiply >> (j * 8)) & 255) * (1.0f / 255);
+            col[3 + j] = (float)((s.screen >> (j * 8)) & 255) * (1.0f / 255);
+        }
+        for (u32 k = c0; k < c1; k++) {
+            float v[kColorStride];
+            blend(m, m->colors[k].binding, m->f32.ptr + m->colors[k].keyform_first, kColorStride, 0, kColorStride, v);
+            for (u32 j = 0; j < kColorStride; j++) {
+                float x = !(v[j] > 0) ? 0 : (v[j] > 1 ? 1 : v[j]);
+                if (j < 3) col[j] *= x;                              // 乘色：相乘
+                else col[j] = 1 - (1 - col[j]) * (1 - x);            // 屏幕色：滤色
+            }
+        }
     }
 
     // 5. 绘制顺序
