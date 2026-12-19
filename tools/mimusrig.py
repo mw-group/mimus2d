@@ -1,6 +1,6 @@
 """mimusrig —— 自动绑定用的函数库：从分层 PNG 生成网格和关键形状。只在我们自己这边运行。
 
-对应 docs/FEATURES.md 的 G3–G8。用法见 demo/morphe/rig_v01.py。
+对应 docs/FEATURES.md 的 G2–G9。用法见 demo/morphe/rig_v02.py。
 
 坐标约定：输入都是画布像素（左上角为原点，y 向下）。每个函数返回的偏移量可以直接
 写进模型 JSON 的 "adds"（叠加式关键形状）。
@@ -12,14 +12,51 @@ from PIL import Image
 
 # —— G3：按图层的不透明区域铺网格 ——
 
-def make_mesh(image_path, rect, atlas, canvas_size, cell=None, target_cells=10, min_cell=8):
+def pack_atlas(layers, src_dir, size=4096, pad=3, scale=1.0):
+    """G2：把每个图层裁到它的包围矩形，拼进一张图集。
+
+    layers：[{"id", "file", "rect": [左, 上, 宽, 高]}, ...]。
+    返回 (图集图像, {图层 id: [图集里的 左, 上, 宽, 高]})。scale 小于 1 时整体缩小后再拼。
+    做法是最简单的“按高度排序，一行一行往下排”；放不下时报错，由调用方调小 scale 或加大 size。
+    """
+    import pathlib
+    src_dir = pathlib.Path(src_dir)
+    items = []
+    for l in layers:
+        x, y, w, h = l["rect"]
+        img = Image.open(src_dir / l["file"]).convert("RGBA").crop((x, y, x + w, y + h))
+        if scale != 1.0:
+            img = img.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.LANCZOS)
+        items.append((l["id"], img))
+    items.sort(key=lambda it: -it[1].height)
+    atlas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    where = {}
+    x = y = pad
+    row_h = 0
+    for lid, img in items:
+        if x + img.width + pad > size:
+            x = pad
+            y += row_h + pad
+            row_h = 0
+        if y + img.height + pad > size or img.width + 2 * pad > size:
+            raise ValueError(f"图集 {size}×{size} 放不下（排到 {lid} 时满了）")
+        atlas.paste(img, (x, y))
+        where[lid] = [x, y, img.width, img.height]
+        x += img.width + pad
+        row_h = max(row_h, img.height)
+    return atlas, where
+
+
+def make_mesh(image_path, rect, atlas, atlas_size, cell=None, target_cells=10, min_cell=8):
     """给一张图层铺三角网格。
 
-    rect：图层在画布上的包围矩形 [左, 上, 宽, 高]；atlas：它在图集里的 [左, 上, 宽, 高]。
+    rect：图层在画布上的包围矩形 [左, 上, 宽, 高]；atlas：它在图集里的 [左, 上, 宽, 高]
+    （宽高可以和 rect 不同，表示图集里是缩放过的）；atlas_size：图集的边长。
     只保留盖到不透明像素的格子，所以网格大致贴着图的轮廓。
     返回 (点列表 [(x, y), ...]（画布坐标）, uv 平铺列表, 索引列表)。
     """
     x0, y0, w, h = rect
+    sx, sy = atlas[2] / w, atlas[3] / h
     alpha = Image.open(image_path).getchannel("A").crop((x0, y0, x0 + w, y0 + h))
     if cell is None:
         cell = max(min_cell, int(round(max(w, h) / target_cells)))
@@ -44,7 +81,7 @@ def make_mesh(image_path, rect, atlas, canvas_size, cell=None, target_cells=10, 
         if (i, j) not in index:
             index[(i, j)] = len(pts)
             pts.append((float(x0 + xs[i]), float(y0 + ys[j])))
-            uvs.extend([(atlas[0] + xs[i]) / canvas_size, (atlas[1] + ys[j]) / canvas_size])
+            uvs.extend([(atlas[0] + xs[i] * sx) / atlas_size, (atlas[1] + ys[j] * sy) / atlas_size])
         return index[(i, j)]
 
     for j in range(ny):
@@ -135,6 +172,35 @@ def offset_add(pts, param, dx, dy):
     """整层平移：参数 -1 → (-dx, -dy)，+1 → (dx, dy)。眼珠、眉毛用。"""
     return {"axes": [{"param": param, "keys": [-1, 0, 1]}],
             "keyforms": [{"points": [c for _ in pts for c in (dx * v, dy * v)]} for v in (-1, 0, 1)]}
+
+
+# —— 关节处的局部变形 ——
+
+def joint_blend_add(pts, joint, param, keys, band, toward=(0.0, -1.0), angles=None):
+    """让肢体靠近关节的那一小段不跟着转，留在上一段肢体里面。
+
+    生活里的例子：弯曲胳膊时，前臂靠近肘部的那一截其实还“塞”在上臂的袖口里，
+    只有离开肘部一段距离之后才完全跟着前臂走。没有这个处理的话，前臂是一整块硬板绕着肘转，
+    转到大角度时藏在上臂里的那一头会从另一侧戳出来，或者在外侧留下缺口。
+
+    pts：这段肢体的网格点（画布坐标）；joint：关节位置；param/keys：关节的参数和关键值；
+    angles：每个关键值对应转了多少度（不给时认为参数值就是度数）；band：从关节往上一段肢体方向多远之内逐渐“不跟着转”；
+    toward：上一段肢体所在的方向（默认向上）。
+    """
+    tx, ty = toward
+    kfs = []
+    for deg in (angles if angles is not None else keys):
+        out = []
+        for (x, y) in pts:
+            dx, dy = x - joint[0], y - joint[1]
+            along = dx * tx + dy * ty                      # 往上一段肢体方向伸进去多远
+            u = min(max(along / band, 0.0), 1.0)
+            w = u * u * (3 - 2 * u)
+            a = math.radians(-deg * w)                     # 伸进去越深，往回转得越多
+            out.append(dx * math.cos(a) - dy * math.sin(a) - dx)
+            out.append(dx * math.sin(a) + dy * math.cos(a) - dy)
+        kfs.append({"points": out})
+    return {"axes": [{"param": param, "keys": list(keys)}], "keyforms": kfs}
 
 
 # —— 小工具 ——
