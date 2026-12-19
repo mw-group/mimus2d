@@ -1,0 +1,10 @@
+{
+  "tool": "built-in image_gen",
+  "inputs": [
+    "codex/assets/heroine-turnaround-v01/H09-turnaround.png · 正面站姿",
+    "codex/assets/heroine-turnaround-v01/Morphe-face-details.png · 面部参考"
+  ],
+  "transparent_background": true,
+  "prompt": "Use case: identity-preserve. PRODUCTION SPRITE CLEANUP. Faithfully remaster and extract IMAGE 1 as one very sharp clean high resolution full-length transparent PNG cutout. Keep the exact proportions and registration of the artwork in image 1; preserve image 1 from the tip of the cowlick to the soles including the full silhouette of both slippers. Tall narrow portrait canvas. Use IMAGE 2 only to resolve the high resolution face: it shows this same woman's corrected gentle eyes, sweet curved relaxed brows hidden BEHIND hair, cheek bandage, short neck. No red clothing. Fix slight pixelation in the art, render crisp fine anime ink contours, subtle highlights and clean dimensional anime cel-shading. Strict straight-on symmetrical standing relaxed adult woman. Same tiny closed-mouth smile and both blue eyes open looking directly forward, same single curl of hair, same star clip. Arms and fingers down and loose. Vivid cobalt blue zipped flight suit, two original chest patches (one cat, one coffee), exactly same placement. Grey knee height cargo pouches on outer thighs, narrow grey ankle cuffs, both cream socks and cream cat slippers. Do NOT alter her outfit, length of hair, leg length, stance, shoulders, features or colors. Long hair hangs behind her shoulders. True transparent alpha NO checkerboard or background, NO outline halo, NO ground or shadow, no other items, no text or lettering, no border. Center standing figure on a very tall portrait canvas filling 96 percent of height, natural breathing room all around, do not crop the feet or hair.",
+  "note": "仅统一透明母图用图像生成。48 层从同一张图按原位置分离，遮挡处补齐，补闭眼与说话口形。交付的 morphe_full.png 以默认图层复合为准。"
+}

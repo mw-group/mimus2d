@@ -1,0 +1,1578 @@
+{
+  "name": "Morphe · H09",
+  "canvas": {
+    "width": 2048,
+    "height": 2048,
+    "origin": [
+      1024,
+      1918
+    ],
+    "ppu": 1
+  },
+  "coordinates": "左上原点，像素，x 向右，y 向下。L / R 按画面，矩形为 [x,y,w,h]。",
+  "order": "back-to-front",
+  "files": [
+    "hair_back.png",
+    "hair_long_L.png",
+    "hair_long_R.png",
+    "ankle_L.png",
+    "foot_L.png",
+    "thigh_L.png",
+    "shin_L.png",
+    "ankle_R.png",
+    "foot_R.png",
+    "thigh_R.png",
+    "shin_R.png",
+    "hips.png",
+    "hand_L.png",
+    "upper_arm_L.png",
+    "forearm_L.png",
+    "sleeve_L.png",
+    "hand_R.png",
+    "upper_arm_R.png",
+    "forearm_R.png",
+    "sleeve_R.png",
+    "bracelet.png",
+    "body.png",
+    "waist.png",
+    "neck.png",
+    "collar.png",
+    "headphones.png",
+    "face.png",
+    "eye_white_L.png",
+    "eye_white_R.png",
+    "eye_iris_L.png",
+    "eye_iris_R.png",
+    "eyelid_upper_L.png",
+    "eyelid_upper_R.png",
+    "eyelid_lower_L.png",
+    "eyelid_lower_R.png",
+    "eye_closed_L.png",
+    "eye_closed_R.png",
+    "brow_L.png",
+    "brow_R.png",
+    "nose.png",
+    "mouth_closed.png",
+    "mouth_half.png",
+    "mouth_open.png",
+    "shadow_hair_on_face.png",
+    "hair_side_L.png",
+    "hair_side_R.png",
+    "hair_front.png",
+    "hair_curl.png"
+  ],
+  "default": [
+    "hair_back.png",
+    "hair_long_L.png",
+    "hair_long_R.png",
+    "ankle_L.png",
+    "foot_L.png",
+    "thigh_L.png",
+    "shin_L.png",
+    "ankle_R.png",
+    "foot_R.png",
+    "thigh_R.png",
+    "shin_R.png",
+    "hips.png",
+    "hand_L.png",
+    "upper_arm_L.png",
+    "forearm_L.png",
+    "sleeve_L.png",
+    "hand_R.png",
+    "upper_arm_R.png",
+    "forearm_R.png",
+    "sleeve_R.png",
+    "bracelet.png",
+    "body.png",
+    "waist.png",
+    "neck.png",
+    "collar.png",
+    "headphones.png",
+    "face.png",
+    "eye_white_L.png",
+    "eye_white_R.png",
+    "eye_iris_L.png",
+    "eye_iris_R.png",
+    "eyelid_upper_L.png",
+    "eyelid_upper_R.png",
+    "eyelid_lower_L.png",
+    "eyelid_lower_R.png",
+    "brow_L.png",
+    "brow_R.png",
+    "nose.png",
+    "mouth_closed.png",
+    "shadow_hair_on_face.png",
+    "hair_side_L.png",
+    "hair_side_R.png",
+    "hair_front.png",
+    "hair_curl.png"
+  ],
+  "textures": [
+    "atlas.png"
+  ],
+  "model": "morphe.mimus",
+  "source": "model.json",
+  "layers": [
+    {
+      "id": "hair_back",
+      "name": "后发内层",
+      "file": "hair_back.png",
+      "order": 0,
+      "defaultVisible": true,
+      "rect": [
+        864,
+        279,
+        314,
+        491
+      ],
+      "pivot": [
+        1022,
+        348
+      ],
+      "parent": "Head",
+      "reconstructed": "补齐头后、颈后与肩后发量",
+      "atlas": [
+        390,
+        8,
+        314,
+        491
+      ],
+      "group": "HairRear"
+    },
+    {
+      "id": "hair_long_L",
+      "name": "长发外束 L",
+      "file": "hair_long_L.png",
+      "order": 1,
+      "defaultVisible": true,
+      "rect": [
+        775,
+        452,
+        175,
+        308
+      ],
+      "pivot": [
+        899,
+        471
+      ],
+      "parent": "Head",
+      "reconstructed": "补肩后发束",
+      "atlas": [
+        1405,
+        8,
+        175,
+        308
+      ],
+      "group": "HairRear"
+    },
+    {
+      "id": "hair_long_R",
+      "name": "长发外束 R",
+      "file": "hair_long_R.png",
+      "order": 2,
+      "defaultVisible": true,
+      "rect": [
+        1104,
+        451,
+        167,
+        306
+      ],
+      "pivot": [
+        1149,
+        471
+      ],
+      "parent": "Head",
+      "reconstructed": "补肩后发束",
+      "atlas": [
+        1596,
+        8,
+        167,
+        306
+      ],
+      "group": "HairRear"
+    },
+    {
+      "id": "ankle_L",
+      "name": "袜筒 L",
+      "file": "ankle_L.png",
+      "order": 3,
+      "defaultVisible": true,
+      "rect": [
+        870,
+        1713,
+        74,
+        116
+      ],
+      "pivot": [
+        906,
+        1736
+      ],
+      "parent": "AnkleL",
+      "reconstructed": "补入裤脚内",
+      "atlas": [
+        333,
+        781,
+        74,
+        116
+      ],
+      "group": "Legs"
+    },
+    {
+      "id": "foot_L",
+      "name": "猫头拖鞋 L",
+      "file": "foot_L.png",
+      "order": 4,
+      "defaultVisible": true,
+      "rect": [
+        823,
+        1796,
+        146,
+        123
+      ],
+      "pivot": [
+        906,
+        1805
+      ],
+      "parent": "FootL",
+      "atlas": [
+        171,
+        781,
+        146,
+        123
+      ],
+      "group": "Legs"
+    },
+    {
+      "id": "thigh_L",
+      "name": "大腿与侧袋 L",
+      "file": "thigh_L.png",
+      "order": 5,
+      "defaultVisible": true,
+      "rect": [
+        850,
+        945,
+        174,
+        511
+      ],
+      "pivot": [
+        944,
+        1029
+      ],
+      "parent": "ThighL",
+      "reconstructed": "补髋部与膝弯",
+      "atlas": [
+        8,
+        8,
+        174,
+        511
+      ],
+      "group": "Legs"
+    },
+    {
+      "id": "shin_L",
+      "name": "小腿与裤脚 L",
+      "file": "shin_L.png",
+      "order": 6,
+      "defaultVisible": true,
+      "rect": [
+        832,
+        1329,
+        167,
+        423
+      ],
+      "pivot": [
+        931,
+        1374
+      ],
+      "parent": "KneeL",
+      "reconstructed": "补膝下裤褶内侧",
+      "atlas": [
+        720,
+        8,
+        167,
+        423
+      ],
+      "group": "Legs"
+    },
+    {
+      "id": "ankle_R",
+      "name": "袜筒 R",
+      "file": "ankle_R.png",
+      "order": 7,
+      "defaultVisible": true,
+      "rect": [
+        1101,
+        1713,
+        76,
+        116
+      ],
+      "pivot": [
+        1138,
+        1736
+      ],
+      "parent": "AnkleR",
+      "reconstructed": "补入裤脚内",
+      "atlas": [
+        423,
+        781,
+        76,
+        116
+      ],
+      "group": "Legs"
+    },
+    {
+      "id": "foot_R",
+      "name": "猫头拖鞋 R",
+      "file": "foot_R.png",
+      "order": 8,
+      "defaultVisible": true,
+      "rect": [
+        1078,
+        1796,
+        147,
+        124
+      ],
+      "pivot": [
+        1138,
+        1805
+      ],
+      "parent": "FootR",
+      "atlas": [
+        8,
+        781,
+        147,
+        124
+      ],
+      "group": "Legs"
+    },
+    {
+      "id": "thigh_R",
+      "name": "大腿与侧袋 R",
+      "file": "thigh_R.png",
+      "order": 9,
+      "defaultVisible": true,
+      "rect": [
+        1023,
+        945,
+        176,
+        511
+      ],
+      "pivot": [
+        1103,
+        1029
+      ],
+      "parent": "ThighR",
+      "reconstructed": "补髋部与膝弯",
+      "atlas": [
+        198,
+        8,
+        176,
+        511
+      ],
+      "group": "Legs"
+    },
+    {
+      "id": "shin_R",
+      "name": "小腿与裤脚 R",
+      "file": "shin_R.png",
+      "order": 10,
+      "defaultVisible": true,
+      "rect": [
+        1045,
+        1342,
+        164,
+        409
+      ],
+      "pivot": [
+        1114,
+        1374
+      ],
+      "parent": "KneeR",
+      "reconstructed": "补膝下裤褶内侧",
+      "atlas": [
+        903,
+        8,
+        164,
+        409
+      ],
+      "group": "Legs"
+    },
+    {
+      "id": "hips",
+      "name": "胯部",
+      "file": "hips.png",
+      "order": 11,
+      "defaultVisible": true,
+      "rect": [
+        866,
+        872,
+        315,
+        192
+      ],
+      "pivot": [
+        1024,
+        1007
+      ],
+      "parent": "Hips",
+      "reconstructed": "补腰带下方",
+      "atlas": [
+        752,
+        535,
+        315,
+        192
+      ],
+      "group": "Body"
+    },
+    {
+      "id": "hand_L",
+      "name": "手 L",
+      "file": "hand_L.png",
+      "order": 12,
+      "defaultVisible": true,
+      "rect": [
+        778,
+        1031,
+        63,
+        159
+      ],
+      "pivot": [
+        816,
+        1053
+      ],
+      "parent": "WristL",
+      "reconstructed": "补掌根",
+      "atlas": [
+        1336,
+        535,
+        63,
+        159
+      ],
+      "group": "Arms"
+    },
+    {
+      "id": "upper_arm_L",
+      "name": "飞行袖 L",
+      "file": "upper_arm_L.png",
+      "order": 13,
+      "defaultVisible": true,
+      "rect": [
+        816,
+        575,
+        115,
+        254
+      ],
+      "pivot": [
+        885,
+        610
+      ],
+      "parent": "ShoulderL",
+      "reconstructed": "补肩球及袖内",
+      "atlas": [
+        1911,
+        8,
+        115,
+        254
+      ],
+      "group": "Arms"
+    },
+    {
+      "id": "forearm_L",
+      "name": "前臂 L",
+      "file": "forearm_L.png",
+      "order": 14,
+      "defaultVisible": true,
+      "rect": [
+        793,
+        848,
+        85,
+        222
+      ],
+      "pivot": [
+        861,
+        822
+      ],
+      "parent": "ElbowL",
+      "reconstructed": "补袖内与腕关节",
+      "atlas": [
+        237,
+        535,
+        85,
+        222
+      ],
+      "group": "Arms"
+    },
+    {
+      "id": "sleeve_L",
+      "name": "卷袖和袖口 L",
+      "file": "sleeve_L.png",
+      "order": 15,
+      "defaultVisible": true,
+      "rect": [
+        806,
+        777,
+        116,
+        154
+      ],
+      "pivot": [
+        861,
+        822
+      ],
+      "parent": "ElbowL",
+      "reconstructed": "补卷袖背面",
+      "atlas": [
+        1415,
+        535,
+        116,
+        154
+      ],
+      "group": "Arms"
+    },
+    {
+      "id": "hand_R",
+      "name": "手 R",
+      "file": "hand_R.png",
+      "order": 16,
+      "defaultVisible": true,
+      "rect": [
+        1206,
+        1037,
+        65,
+        153
+      ],
+      "pivot": [
+        1233,
+        1042
+      ],
+      "parent": "WristR",
+      "reconstructed": "补掌根",
+      "atlas": [
+        1679,
+        535,
+        65,
+        153
+      ],
+      "group": "Arms"
+    },
+    {
+      "id": "upper_arm_R",
+      "name": "飞行袖 R",
+      "file": "upper_arm_R.png",
+      "order": 17,
+      "defaultVisible": true,
+      "rect": [
+        1116,
+        575,
+        116,
+        268
+      ],
+      "pivot": [
+        1162,
+        610
+      ],
+      "parent": "ShoulderR",
+      "reconstructed": "补肩球及袖内",
+      "atlas": [
+        1779,
+        8,
+        116,
+        268
+      ],
+      "group": "Arms"
+    },
+    {
+      "id": "forearm_R",
+      "name": "前臂 R",
+      "file": "forearm_R.png",
+      "order": 18,
+      "defaultVisible": true,
+      "rect": [
+        1169,
+        848,
+        82,
+        208
+      ],
+      "pivot": [
+        1187,
+        822
+      ],
+      "parent": "ElbowR",
+      "reconstructed": "补袖内与腕关节",
+      "atlas": [
+        338,
+        535,
+        82,
+        208
+      ],
+      "group": "Arms"
+    },
+    {
+      "id": "sleeve_R",
+      "name": "卷袖和袖口 R",
+      "file": "sleeve_R.png",
+      "order": 19,
+      "defaultVisible": true,
+      "rect": [
+        1127,
+        777,
+        116,
+        154
+      ],
+      "pivot": [
+        1187,
+        822
+      ],
+      "parent": "ElbowR",
+      "reconstructed": "补卷袖背面",
+      "atlas": [
+        1547,
+        535,
+        116,
+        154
+      ],
+      "group": "Arms"
+    },
+    {
+      "id": "bracelet",
+      "name": "智能手环",
+      "file": "bracelet.png",
+      "order": 20,
+      "defaultVisible": true,
+      "rect": [
+        1202,
+        1017,
+        59,
+        42
+      ],
+      "pivot": [
+        1233,
+        1042
+      ],
+      "parent": "WristR",
+      "atlas": [
+        1306,
+        781,
+        59,
+        42
+      ],
+      "group": "Arms"
+    },
+    {
+      "id": "body",
+      "name": "飞行服上身",
+      "file": "body.png",
+      "order": 21,
+      "defaultVisible": true,
+      "rect": [
+        872,
+        504,
+        306,
+        357
+      ],
+      "pivot": [
+        1024,
+        872
+      ],
+      "parent": "Chest",
+      "reconstructed": "补领内和耳机下肩线",
+      "atlas": [
+        1083,
+        8,
+        306,
+        357
+      ],
+      "group": "Body"
+    },
+    {
+      "id": "waist",
+      "name": "收腰松紧带",
+      "file": "waist.png",
+      "order": 22,
+      "defaultVisible": true,
+      "rect": [
+        923,
+        842,
+        202,
+        56
+      ],
+      "pivot": [
+        1024,
+        877
+      ],
+      "parent": "Hips",
+      "atlas": [
+        985,
+        781,
+        202,
+        56
+      ],
+      "group": "Body"
+    },
+    {
+      "id": "neck",
+      "name": "颈部",
+      "file": "neck.png",
+      "order": 23,
+      "defaultVisible": true,
+      "rect": [
+        990,
+        448,
+        74,
+        111
+      ],
+      "pivot": [
+        1024,
+        521
+      ],
+      "parent": "Neck",
+      "reconstructed": "颈部向下巴内和衣领内延伸",
+      "atlas": [
+        515,
+        781,
+        74,
+        111
+      ],
+      "group": "Body"
+    },
+    {
+      "id": "collar",
+      "name": "立领和拉链头",
+      "file": "collar.png",
+      "order": 24,
+      "defaultVisible": true,
+      "rect": [
+        980,
+        513,
+        87,
+        54
+      ],
+      "pivot": [
+        1024,
+        559
+      ],
+      "parent": "Breathing",
+      "atlas": [
+        1203,
+        781,
+        87,
+        54
+      ],
+      "group": "Body"
+    },
+    {
+      "id": "headphones",
+      "name": "耳机",
+      "file": "headphones.png",
+      "order": 25,
+      "defaultVisible": true,
+      "rect": [
+        930,
+        515,
+        190,
+        83
+      ],
+      "pivot": [
+        1024,
+        534
+      ],
+      "parent": "Headset",
+      "atlas": [
+        779,
+        781,
+        190,
+        83
+      ],
+      "group": "Body"
+    },
+    {
+      "id": "face",
+      "name": "脸和耳朵",
+      "file": "face.png",
+      "order": 26,
+      "defaultVisible": true,
+      "rect": [
+        918,
+        280,
+        213,
+        230
+      ],
+      "pivot": [
+        1024,
+        408
+      ],
+      "parent": "Head",
+      "reconstructed": "补齐额头、脸颊和侧发下的双耳，分离五官",
+      "atlas": [
+        8,
+        535,
+        213,
+        230
+      ],
+      "group": "Head"
+    },
+    {
+      "id": "eye_white_L",
+      "name": "眼白 L",
+      "file": "eye_white_L.png",
+      "order": 27,
+      "defaultVisible": true,
+      "rect": [
+        948,
+        393,
+        49,
+        34
+      ],
+      "pivot": [
+        980.8,
+        412
+      ],
+      "parent": "Features",
+      "reconstructed": "补上睑内眼白",
+      "atlas": [
+        1572,
+        781,
+        49,
+        34
+      ],
+      "group": "Eyes"
+    },
+    {
+      "id": "eye_white_R",
+      "name": "眼白 R",
+      "file": "eye_white_R.png",
+      "order": 28,
+      "defaultVisible": true,
+      "rect": [
+        1050,
+        393,
+        48,
+        34
+      ],
+      "pivot": [
+        1066.5,
+        411.5
+      ],
+      "parent": "Features",
+      "reconstructed": "补上睑内眼白",
+      "atlas": [
+        1637,
+        781,
+        48,
+        34
+      ],
+      "group": "Eyes"
+    },
+    {
+      "id": "eye_iris_L",
+      "name": "虹膜与高光 L",
+      "file": "eye_iris_L.png",
+      "order": 29,
+      "defaultVisible": true,
+      "rect": [
+        967,
+        398,
+        28,
+        28
+      ],
+      "pivot": [
+        980.8,
+        412
+      ],
+      "parent": "Features",
+      "atlas": [
+        1746,
+        781,
+        28,
+        28
+      ],
+      "group": "Eyes"
+    },
+    {
+      "id": "eye_iris_R",
+      "name": "虹膜与高光 R",
+      "file": "eye_iris_R.png",
+      "order": 30,
+      "defaultVisible": true,
+      "rect": [
+        1052,
+        397,
+        29,
+        29
+      ],
+      "pivot": [
+        1066.5,
+        411.5
+      ],
+      "parent": "Features",
+      "atlas": [
+        1701,
+        781,
+        29,
+        29
+      ],
+      "group": "Eyes"
+    },
+    {
+      "id": "eyelid_upper_L",
+      "name": "上睑与睫毛 L",
+      "file": "eyelid_upper_L.png",
+      "order": 31,
+      "defaultVisible": true,
+      "rect": [
+        944,
+        384,
+        55,
+        37
+      ],
+      "pivot": [
+        980.8,
+        396
+      ],
+      "parent": "Features",
+      "atlas": [
+        1381,
+        781,
+        55,
+        37
+      ],
+      "group": "Eyes"
+    },
+    {
+      "id": "eyelid_upper_R",
+      "name": "上睑与睫毛 R",
+      "file": "eyelid_upper_R.png",
+      "order": 32,
+      "defaultVisible": true,
+      "rect": [
+        1046,
+        384,
+        57,
+        36
+      ],
+      "pivot": [
+        1066.5,
+        395.5
+      ],
+      "parent": "Features",
+      "atlas": [
+        1452,
+        781,
+        57,
+        36
+      ],
+      "group": "Eyes"
+    },
+    {
+      "id": "eyelid_lower_L",
+      "name": "下眼线 L",
+      "file": "eyelid_lower_L.png",
+      "order": 33,
+      "defaultVisible": true,
+      "rect": [
+        972,
+        423,
+        19,
+        4
+      ],
+      "pivot": [
+        980.8,
+        425
+      ],
+      "parent": "Features",
+      "atlas": [
+        165,
+        921,
+        19,
+        4
+      ],
+      "group": "Eyes"
+    },
+    {
+      "id": "eyelid_lower_R",
+      "name": "下眼线 R",
+      "file": "eyelid_lower_R.png",
+      "order": 34,
+      "defaultVisible": true,
+      "rect": [
+        1057,
+        423,
+        19,
+        4
+      ],
+      "pivot": [
+        1066.5,
+        424.5
+      ],
+      "parent": "Features",
+      "atlas": [
+        200,
+        921,
+        19,
+        4
+      ],
+      "group": "Eyes"
+    },
+    {
+      "id": "eye_closed_L",
+      "name": "闭眼 L",
+      "file": "eye_closed_L.png",
+      "order": 35,
+      "defaultVisible": false,
+      "rect": [
+        947,
+        408,
+        50,
+        11
+      ],
+      "pivot": [
+        980.8,
+        416
+      ],
+      "parent": "Features",
+      "reconstructed": "沿原眼角补闭眼睫毛",
+      "atlas": [
+        1961,
+        781,
+        50,
+        11
+      ],
+      "group": "Eyes"
+    },
+    {
+      "id": "eye_closed_R",
+      "name": "闭眼 R",
+      "file": "eye_closed_R.png",
+      "order": 36,
+      "defaultVisible": false,
+      "rect": [
+        1051,
+        408,
+        50,
+        11
+      ],
+      "pivot": [
+        1066.5,
+        415.5
+      ],
+      "parent": "Features",
+      "reconstructed": "沿原眼角补闭眼睫毛",
+      "atlas": [
+        8,
+        921,
+        50,
+        11
+      ],
+      "group": "Eyes"
+    },
+    {
+      "id": "brow_L",
+      "name": "眉毛 L",
+      "file": "brow_L.png",
+      "order": 37,
+      "defaultVisible": true,
+      "rect": [
+        957,
+        363,
+        33,
+        11
+      ],
+      "pivot": [
+        980.8,
+        366
+      ],
+      "parent": "Features",
+      "atlas": [
+        74,
+        921,
+        33,
+        11
+      ],
+      "group": "Head"
+    },
+    {
+      "id": "brow_R",
+      "name": "眉毛 R",
+      "file": "brow_R.png",
+      "order": 38,
+      "defaultVisible": true,
+      "rect": [
+        1045,
+        363,
+        26,
+        7
+      ],
+      "pivot": [
+        1066.5,
+        365.5
+      ],
+      "parent": "Features",
+      "atlas": [
+        123,
+        921,
+        26,
+        7
+      ],
+      "group": "Head"
+    },
+    {
+      "id": "nose",
+      "name": "鼻尖",
+      "file": "nose.png",
+      "order": 39,
+      "defaultVisible": true,
+      "rect": [
+        1007,
+        423,
+        31,
+        35
+      ],
+      "pivot": [
+        1022,
+        444
+      ],
+      "parent": "Head",
+      "atlas": [
+        1525,
+        781,
+        31,
+        35
+      ],
+      "group": "Head"
+    },
+    {
+      "id": "mouth_closed",
+      "name": "嘴 · 闭合",
+      "file": "mouth_closed.png",
+      "order": 40,
+      "defaultVisible": true,
+      "rect": [
+        1001,
+        460,
+        47,
+        21
+      ],
+      "pivot": [
+        1024,
+        469
+      ],
+      "parent": "Features",
+      "atlas": [
+        1844,
+        781,
+        47,
+        21
+      ],
+      "group": "Mouth"
+    },
+    {
+      "id": "mouth_half",
+      "name": "嘴 · 微张",
+      "file": "mouth_half.png",
+      "order": 41,
+      "defaultVisible": false,
+      "rect": [
+        1005,
+        465,
+        38,
+        16
+      ],
+      "pivot": [
+        1024,
+        469
+      ],
+      "parent": "Features",
+      "reconstructed": "沿闭嘴口角补齿列、口腔与舌面",
+      "atlas": [
+        1907,
+        781,
+        38,
+        16
+      ],
+      "group": "Mouth"
+    },
+    {
+      "id": "mouth_open",
+      "name": "嘴 · 张开",
+      "file": "mouth_open.png",
+      "order": 42,
+      "defaultVisible": false,
+      "rect": [
+        1005,
+        465,
+        38,
+        25
+      ],
+      "pivot": [
+        1024,
+        469
+      ],
+      "parent": "Features",
+      "reconstructed": "沿闭嘴口角补齿列、口腔与舌面",
+      "atlas": [
+        1790,
+        781,
+        38,
+        25
+      ],
+      "group": "Mouth"
+    },
+    {
+      "id": "shadow_hair_on_face",
+      "name": "刘海投影",
+      "file": "shadow_hair_on_face.png",
+      "order": 43,
+      "defaultVisible": true,
+      "rect": [
+        946,
+        326,
+        158,
+        94
+      ],
+      "pivot": [
+        1024,
+        357
+      ],
+      "parent": "Head",
+      "reconstructed": "独立刘海投影",
+      "atlas": [
+        605,
+        781,
+        158,
+        94
+      ],
+      "group": "HairTop"
+    },
+    {
+      "id": "hair_side_L",
+      "name": "鬓发 L",
+      "file": "hair_side_L.png",
+      "order": 44,
+      "defaultVisible": true,
+      "rect": [
+        855,
+        288,
+        111,
+        169
+      ],
+      "pivot": [
+        929,
+        333
+      ],
+      "parent": "Head",
+      "atlas": [
+        1209,
+        535,
+        111,
+        169
+      ],
+      "group": "HairTop"
+    },
+    {
+      "id": "hair_side_R",
+      "name": "鬓发 R",
+      "file": "hair_side_R.png",
+      "order": 45,
+      "defaultVisible": true,
+      "rect": [
+        1079,
+        284,
+        110,
+        170
+      ],
+      "pivot": [
+        1118,
+        333
+      ],
+      "parent": "Head",
+      "atlas": [
+        1083,
+        535,
+        110,
+        170
+      ],
+      "group": "HairTop"
+    },
+    {
+      "id": "hair_front",
+      "name": "刘海与星星发夹",
+      "file": "hair_front.png",
+      "order": 46,
+      "defaultVisible": true,
+      "rect": [
+        877,
+        219,
+        300,
+        200
+      ],
+      "pivot": [
+        1020,
+        268
+      ],
+      "parent": "Head",
+      "atlas": [
+        436,
+        535,
+        300,
+        200
+      ],
+      "group": "HairTop"
+    },
+    {
+      "id": "hair_curl",
+      "name": "呆毛",
+      "file": "hair_curl.png",
+      "order": 47,
+      "defaultVisible": true,
+      "rect": [
+        933,
+        130,
+        148,
+        131
+      ],
+      "pivot": [
+        1005,
+        247
+      ],
+      "parent": "Head",
+      "atlas": [
+        1760,
+        535,
+        148,
+        131
+      ],
+      "group": "HairTop"
+    }
+  ],
+  "parameters": [
+    {
+      "id": "BodyX",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "label": "移重心"
+    },
+    {
+      "id": "BodyZ",
+      "min": -3,
+      "max": 3,
+      "default": 0,
+      "label": "腰部倾斜"
+    },
+    {
+      "id": "Breath",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "label": "呼吸"
+    },
+    {
+      "id": "HeadX",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "label": "左右转脸"
+    },
+    {
+      "id": "HeadY",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "label": "抬头低头"
+    },
+    {
+      "id": "HeadZ",
+      "min": -5,
+      "max": 5,
+      "default": 0,
+      "label": "歪头"
+    },
+    {
+      "id": "EyeOpenL",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "label": "左眼开合"
+    },
+    {
+      "id": "EyeOpenR",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "label": "右眼开合"
+    },
+    {
+      "id": "EyeBallX",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "label": "视线横移"
+    },
+    {
+      "id": "EyeBallY",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "label": "视线上下"
+    },
+    {
+      "id": "BrowL",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "label": "左眉"
+    },
+    {
+      "id": "BrowR",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "label": "右眉"
+    },
+    {
+      "id": "MouthOpen",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "label": "嘴部开合"
+    },
+    {
+      "id": "HairSwing",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "label": "长发摆动"
+    },
+    {
+      "id": "Fringe",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "label": "刘海摆动"
+    },
+    {
+      "id": "Curl",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "label": "呆毛弹性"
+    },
+    {
+      "id": "Phones",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "label": "耳机轻晃"
+    },
+    {
+      "id": "ArmL",
+      "min": -2,
+      "max": 14,
+      "default": 0,
+      "label": "左肩"
+    },
+    {
+      "id": "ElbowL",
+      "min": -7,
+      "max": 20,
+      "default": 0,
+      "label": "左肘"
+    },
+    {
+      "id": "WristL",
+      "min": -16,
+      "max": 16,
+      "default": 0,
+      "label": "左腕"
+    },
+    {
+      "id": "ThighL",
+      "min": -2,
+      "max": 6,
+      "default": 0,
+      "label": "左髋"
+    },
+    {
+      "id": "KneeL",
+      "min": -7,
+      "max": 8,
+      "default": 0,
+      "label": "左膝"
+    },
+    {
+      "id": "AnkleL",
+      "min": -9,
+      "max": 9,
+      "default": 0,
+      "label": "左踝"
+    },
+    {
+      "id": "FootL",
+      "min": -8,
+      "max": 8,
+      "default": 0,
+      "label": "左脚尖"
+    },
+    {
+      "id": "LiftL",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "label": "左抬脚"
+    },
+    {
+      "id": "ArmR",
+      "min": -2,
+      "max": 14,
+      "default": 0,
+      "label": "右肩"
+    },
+    {
+      "id": "ElbowR",
+      "min": -7,
+      "max": 20,
+      "default": 0,
+      "label": "右肘"
+    },
+    {
+      "id": "WristR",
+      "min": -16,
+      "max": 16,
+      "default": 0,
+      "label": "右腕"
+    },
+    {
+      "id": "ThighR",
+      "min": -2,
+      "max": 6,
+      "default": 0,
+      "label": "右髋"
+    },
+    {
+      "id": "KneeR",
+      "min": -7,
+      "max": 8,
+      "default": 0,
+      "label": "右膝"
+    },
+    {
+      "id": "AnkleR",
+      "min": -9,
+      "max": 9,
+      "default": 0,
+      "label": "右踝"
+    },
+    {
+      "id": "FootR",
+      "min": -8,
+      "max": 8,
+      "default": 0,
+      "label": "右脚尖"
+    },
+    {
+      "id": "LiftR",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "label": "右抬脚"
+    }
+  ]
+}

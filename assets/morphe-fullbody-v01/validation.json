@@ -1,0 +1,286 @@
+{
+  "canvas": [
+    2048,
+    2048
+  ],
+  "files": {
+    "hair_back.png": {
+      "visiblePixels": 97672,
+      "softAlphaPixels": 6451,
+      "sha256": "03dce2c84f5f8e23fcb3f2d17943f0ad5717172280e66ccafea94ddd65bdf7b5"
+    },
+    "hair_long_L.png": {
+      "visiblePixels": 22881,
+      "softAlphaPixels": 12941,
+      "sha256": "66e40973d2004b7eaadc94e3f14132e9ce7d6cfb7e7903e776778e6f20ef5615"
+    },
+    "hair_long_R.png": {
+      "visiblePixels": 21782,
+      "softAlphaPixels": 11851,
+      "sha256": "2b994d540bf4ecf45c9623194c81518c420ce0d1b87f013ea2b3c1fb98d25952"
+    },
+    "ankle_L.png": {
+      "visiblePixels": 6566,
+      "softAlphaPixels": 711,
+      "sha256": "7324b061a447ea8d06e2ac78efa6dc37244cdd9484800da95321ca981fe59fe6"
+    },
+    "foot_L.png": {
+      "visiblePixels": 14305,
+      "softAlphaPixels": 14287,
+      "sha256": "c655c744f428a2084546f22135c5109bee701b17704ab2abe9a0150faee88d84"
+    },
+    "thigh_L.png": {
+      "visiblePixels": 69190,
+      "softAlphaPixels": 42961,
+      "sha256": "44171e14041e4f85121934ac54cc072975837087fb4adcb862ee3812bbce5b33"
+    },
+    "shin_L.png": {
+      "visiblePixels": 52186,
+      "softAlphaPixels": 52153,
+      "sha256": "f0f2eec6284c864b33c9393dde7bd35be22e5e0ad044d422a9acfc566c1ad115"
+    },
+    "ankle_R.png": {
+      "visiblePixels": 6660,
+      "softAlphaPixels": 799,
+      "sha256": "780739f6bc3f48045c7b0c6b9091b1b55484d6ba60892d78b368cb02820b2ac5"
+    },
+    "foot_R.png": {
+      "visiblePixels": 14158,
+      "softAlphaPixels": 14142,
+      "sha256": "09939237a5130a89a8202e4b66bd45cad7f31e85b010a1713c97f205ff0c1185"
+    },
+    "thigh_R.png": {
+      "visiblePixels": 70799,
+      "softAlphaPixels": 44559,
+      "sha256": "401c987c58ac50fc823308d4a2470817c4747ac9875d97f289c6b037a978c2eb"
+    },
+    "shin_R.png": {
+      "visiblePixels": 51699,
+      "softAlphaPixels": 51671,
+      "sha256": "e14c40623c1abee9434dd4803899a3855819078f833120651ef8c8960f1c7218"
+    },
+    "hips.png": {
+      "visiblePixels": 44650,
+      "softAlphaPixels": 20822,
+      "sha256": "a637e4500f0bcb6881e16235ebbd22801668abf582d947b251c4b22f91cc9b90"
+    },
+    "hand_L.png": {
+      "visiblePixels": 7118,
+      "softAlphaPixels": 7113,
+      "sha256": "9bd9dfa68b3e0fc0a44181bc13d487fa771bcef2ecd6c32ee73f829939614a93"
+    },
+    "upper_arm_L.png": {
+      "visiblePixels": 19736,
+      "softAlphaPixels": 10573,
+      "sha256": "e39aa6d77c090da489fc03dabedd16c3182871d90f0e013ea03f11cf56221e84"
+    },
+    "forearm_L.png": {
+      "visiblePixels": 10625,
+      "softAlphaPixels": 6888,
+      "sha256": "def423ff4989fac14263774376de4f677bbe1ce63d696abd3422ef37654267bb"
+    },
+    "sleeve_L.png": {
+      "visiblePixels": 12898,
+      "softAlphaPixels": 8552,
+      "sha256": "d66394026cf2e4e9c53042362c7d2e11ca5a88d07b0bd057bb73575d2bf19205"
+    },
+    "hand_R.png": {
+      "visiblePixels": 6920,
+      "softAlphaPixels": 6214,
+      "sha256": "4f64f27dde0f73de6552500ce4a01cf9e0a5128b5bafce9e37719017a96ac868"
+    },
+    "upper_arm_R.png": {
+      "visiblePixels": 20952,
+      "softAlphaPixels": 11741,
+      "sha256": "f7a957f538d896e235c8005eeee259100b9660a838ff95753ad73c8990db918b"
+    },
+    "forearm_R.png": {
+      "visiblePixels": 10106,
+      "softAlphaPixels": 5265,
+      "sha256": "5e8577dbc985db2ffe16f8f9628a583ac5836a8d662e98674b30bafb0bff45ec"
+    },
+    "sleeve_R.png": {
+      "visiblePixels": 12832,
+      "softAlphaPixels": 8487,
+      "sha256": "91c258e04a065b4c3e5ac360cdb1cb8f8ecb169f7fc8924890f39edb343382f1"
+    },
+    "bracelet.png": {
+      "visiblePixels": 1739,
+      "softAlphaPixels": 1737,
+      "sha256": "fa03d5b33730a1d3ce495adb9afe5365eb8628485cbea897c17d829e0153a7dc"
+    },
+    "body.png": {
+      "visiblePixels": 76269,
+      "softAlphaPixels": 64990,
+      "sha256": "1c424338d7a3d11b66a416dfb2cda6ee5c99abe61fbd29c3b236a1549f4f3bc5"
+    },
+    "waist.png": {
+      "visiblePixels": 9201,
+      "softAlphaPixels": 9201,
+      "sha256": "f35287635b20ca0bd00eb29f4b09f387319fe00c4c88ef5df02072771a43f79f"
+    },
+    "neck.png": {
+      "visiblePixels": 7382,
+      "softAlphaPixels": 384,
+      "sha256": "b88d0855a9cbd02b56b50660b16e415d80c8c58b195f64129d2a0fd0d3532485"
+    },
+    "collar.png": {
+      "visiblePixels": 2796,
+      "softAlphaPixels": 2796,
+      "sha256": "5bf0f18cf2610e11793a2a78a0ebc9df2f5db6f5abb37ab8eb9c3b74b318a554"
+    },
+    "headphones.png": {
+      "visiblePixels": 9022,
+      "softAlphaPixels": 9022,
+      "sha256": "a40950db23782b2e05d150f2ecc037df708d9b5532b8b1cbb8b39d00b8bd85fc"
+    },
+    "face.png": {
+      "visiblePixels": 35221,
+      "softAlphaPixels": 1289,
+      "sha256": "aae6bb437c66e73be70d2c58fb2bcf17a9f96e8f1166f0ab72176c24586bcc9e"
+    },
+    "eye_white_L.png": {
+      "visiblePixels": 1256,
+      "softAlphaPixels": 146,
+      "sha256": "8d849597b3200eed8cf40deea1ef04a2eb1e6d0192cf7d48f0f249138042fad6"
+    },
+    "eye_white_R.png": {
+      "visiblePixels": 1225,
+      "softAlphaPixels": 150,
+      "sha256": "1ac53a0de4993a876699ee8fb10d75e379c84181d9d8e17adbfe314f6db3e5ae"
+    },
+    "eye_iris_L.png": {
+      "visiblePixels": 642,
+      "softAlphaPixels": 642,
+      "sha256": "aa202a86c61443efbe41f30f4c571e3c6e90ec239d0b8ba344e9aae836a547c4"
+    },
+    "eye_iris_R.png": {
+      "visiblePixels": 657,
+      "softAlphaPixels": 657,
+      "sha256": "1a90b9f1d94447917efee9ac8ed4402685461ad7923373f511d238f3152f6577"
+    },
+    "eyelid_upper_L.png": {
+      "visiblePixels": 654,
+      "softAlphaPixels": 414,
+      "sha256": "f417f53bcbb2a1c5da2e57e66d3bbc601ddc2362e85d7abc864512b1e9f0ca05"
+    },
+    "eyelid_upper_R.png": {
+      "visiblePixels": 661,
+      "softAlphaPixels": 446,
+      "sha256": "f0ed744a084d2d2621ac1c72831c460872c8834e16428472387e48427925ef69"
+    },
+    "eyelid_lower_L.png": {
+      "visiblePixels": 47,
+      "softAlphaPixels": 47,
+      "sha256": "2ac8bde6259fbd60dbfe5ac7203a185a8a027206f2050735c05cd4c9c16f5f11"
+    },
+    "eyelid_lower_R.png": {
+      "visiblePixels": 41,
+      "softAlphaPixels": 41,
+      "sha256": "9cc57d431ae9f0b1a7c54c646ceedd4ac85038cc6db452a0082767b3df152d67"
+    },
+    "eye_closed_L.png": {
+      "visiblePixels": 248,
+      "softAlphaPixels": 138,
+      "sha256": "367f66893f99f72c261ab56df82b3837a0952818aff6fd3b689817c2767faf66"
+    },
+    "eye_closed_R.png": {
+      "visiblePixels": 248,
+      "softAlphaPixels": 139,
+      "sha256": "199f2a642a222ee1d8b21273aba048fd2eb43e843093245cc50ae7ce1ca2b9c4"
+    },
+    "brow_L.png": {
+      "visiblePixels": 135,
+      "softAlphaPixels": 135,
+      "sha256": "826256a8a6d79a29b7c370043aa728d1bf78270830ebe510d9f141c90c50a621"
+    },
+    "brow_R.png": {
+      "visiblePixels": 118,
+      "softAlphaPixels": 118,
+      "sha256": "e97cdc1c2472e9347a4b8b4be47c8146a2066f13045411dbafb1482dc4d55edf"
+    },
+    "nose.png": {
+      "visiblePixels": 889,
+      "softAlphaPixels": 889,
+      "sha256": "4c0b8b77337cb11500cc9ec012dcb37cd10774ea4a62b1178f2c48dd5fef52ef"
+    },
+    "mouth_closed.png": {
+      "visiblePixels": 813,
+      "softAlphaPixels": 813,
+      "sha256": "880703d4aa7a3b2a002eb9faded600e8d74f8b5fbcc80e060d1cc5f2208ec809"
+    },
+    "mouth_half.png": {
+      "visiblePixels": 450,
+      "softAlphaPixels": 141,
+      "sha256": "3a3863dd923ee72fd009ba37c0c9c13d2ed02e9b2f6f3c3eefcd8289ce6497b7"
+    },
+    "mouth_open.png": {
+      "visiblePixels": 720,
+      "softAlphaPixels": 170,
+      "sha256": "cfc168d6fa7e38fc96b1e8a119a63361ab22cbb468c2068d82839fa686b1c111"
+    },
+    "shadow_hair_on_face.png": {
+      "visiblePixels": 2360,
+      "softAlphaPixels": 2360,
+      "sha256": "016f71db2d398db48801775878e4cea77c4e8631f432b3a3dbfb1fd754565acc"
+    },
+    "hair_side_L.png": {
+      "visiblePixels": 9815,
+      "softAlphaPixels": 9813,
+      "sha256": "d05473fe7f1cdec092f72f73cd29ecd6bd981e049536d7c3165e6b4bfbf13814"
+    },
+    "hair_side_R.png": {
+      "visiblePixels": 9237,
+      "softAlphaPixels": 9234,
+      "sha256": "e8502c0f191e1088bc5a0cd2191767c4d12f9b3158358259e55a92d431f4d705"
+    },
+    "hair_front.png": {
+      "visiblePixels": 33558,
+      "softAlphaPixels": 33538,
+      "sha256": "e410621798ad53cb69333a5c0f41560297fa8cbc98e022a4c1b410de203df696"
+    },
+    "hair_curl.png": {
+      "visiblePixels": 5864,
+      "softAlphaPixels": 5862,
+      "sha256": "74043af86c0f56c0afa4488bd2ed03f699b0d542d8b8de6ba4ed1014bbf0151d"
+    }
+  },
+  "composite": {
+    "layers": 48,
+    "defaultVisible": 44,
+    "neutralDifferentPixels": 0,
+    "maxChannelError": 0,
+    "neutralSha256": "63cdeb6930a67ace8010c815e728ead3e90f1159060b6fc9bf3dcf3cafc83a8b",
+    "atlasContentMatch": true
+  },
+  "model": {
+    "file": "morphe.mimus",
+    "sha256": "70f976025d41a2b1dc70ba8d3c3b44127aafaccf07b609f8fa5691b9bfcfa9c8",
+    "texture": "6c52394559a4bfd7f3860af1b005f420822110a4bbdced027cbede4faa5ae89b",
+    "coreVersion": 256,
+    "modelValidate": 0,
+    "params": 33,
+    "individuallyEffective": 33,
+    "meshes": 48,
+    "changed": 48,
+    "poses": 581,
+    "randomSamples": 512,
+    "minTriangleArea": 8.591131029650569,
+    "neutralMaxVertexErrorPx": 0.00016276041696983157,
+    "meshInversions": 0,
+    "verticesOutside": 0,
+    "vertexTotal": 2394,
+    "deformers": 21
+  },
+  "browser": {
+    "webgl": true,
+    "layers": 48,
+    "sliders": 33,
+    "drawCalls": 46,
+    "soloChecks": 48,
+    "paused": true,
+    "first": "0.7",
+    "mobileOverflow": false,
+    "errors": []
+  }
+}
